@@ -17,7 +17,7 @@ function open(player,works,creative){
   index=0;render();
  }
  input.subscribe(filter);render();
- const f=new CustomForm(player,'临东地图画').closeButton()
+ const f=new CustomForm(player,'临东地图画')
   .textField('作品名、别名、展区、标签或 ID',input)
   .button('搜索',()=>filter(input.getData())).divider().label(status);
  if(works.length>1)for(const [label,d] of [['上一幅',-1],['下一幅',1]])
@@ -39,13 +39,14 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
   if(!player)return;
   system.runTimeout(()=>{
    const fail=e=>{console.warn('[MapArt] DDUI '+String(e));if(player.isValid)player.sendMessage('未打开界面，请关闭聊天后再试或输入 /mapart classic。')};
-   try{console.log('[MapArt] DDUI visible='+data.works.length);open(player,data.works,data.creative).catch(fail)}catch(e){fail(e)}
+   try{console.log('[MapArt] DDUI visible='+data.works.length);openDeferred(player,'art',data,1)}catch(e){fail(e)}
   },5);
  }catch(e){console.warn('[MapArt] '+String(e))}
 });
 console.log('[MapArt] DDUI ready');
 
 system.afterEvents.scriptEventReceive.subscribe(ev=>{
+ if(['ldnotice:open','ldcore:view','ldui:drain'].includes(ev.id))console.warn('[LDUI] event '+ev.id+' server='+(ev.sourceType===ScriptEventSource.Server)+' length='+ev.message.length)
  if(ev.id!=='ldnotice:open'||ev.sourceType!==ScriptEventSource.Server)return;
  try{
   const a=JSON.parse(decodeURIComponent(ev.message));
@@ -56,7 +57,7 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
    const fail=e=>{console.warn('[Notice] '+String(e));if(p.isValid)p.sendMessage('公告未打开，可输入 /sa classic 查看。')};
    try{
     const state=new ObservableString(a.closed?'这条公告已设为不再弹出。':'每次进服最多提示一次。');
-    const f=new CustomForm(p,a.title).closeButton().label(a.content).divider().label(state);
+    const f=new CustomForm(p,a.title).label(a.content).divider().label(state).spacer();
     if(a.allow)f.button(a.closed?'恢复进服提示':'本条公告不再弹出',()=>system.run(()=>{
      try{
       const result=p.runCommand(a.closed?'sa unmute':'sa mute');
@@ -82,7 +83,7 @@ function trackDialog(p,f){
 }
 system.afterEvents.scriptEventReceive.subscribe(ev=>{
  if(ev.id!=='ldui:drain'||ev.sourceType!==ScriptEventSource.Server)return;
- const name='ldbuild_we';
+ const name='ldbuild_we';resetSmart(name);
  tpClose(name);
  for(const f of ldDialogs.get(name)||[])try{f.close()}catch{}
  console.log('[LDUI] worker dialogs closed')
@@ -102,19 +103,30 @@ function tpAnswer(p,id,value){
 async function tpOpen({id,name,f}){
  const p=world.getAllPlayers().find(x=>x.name===name);
  if(!p?.isValid)return;
- tpClose(name);
+ tpClose(name);releaseSmart(name)
+ const s=session(p);s.seq++
  let page=0;
  const limit=10;
  while(p.isValid){
-  const form=new CustomForm(p,f.title.trim()||'临东传送').closeButton();
+  const form=new CustomForm(p,f.smart==='route'?safe(f.records?.title||'线路详情'):C[f.smart]||f.title.trim()||'临东传送');
   tpActive.set(name,form);
+  system.runTimeout(()=>{if(tpActive.get(name)===form)tpClose(name)},6000)
   let result=null,move=0,done=false;
-  function finish(value,step=0){
+  let follow='';function finish(value,step=0,after=''){
    if(done||tpActive.get(name)!==form)return;
-   done=true;result=value;move=step;form.close()
+   done=true;result=value;move=step;follow=after;form.close()
   }
-  if(f.content.trim())form.label(f.content);
-  if(f.kind==='custom'){
+  if(f.content.trim()&&!['home','warp','tp'].includes(f.smart)){
+   const lines=safe(f.content).split('\n').filter(Boolean)
+   if(f.smart==='route'&&lines.length>=3&&lines[0].startsWith('起点')){
+    form.label(lines.slice(0,3).join('\n'));form.divider()
+    form.label(lines.slice(3).join('\n'))
+   }else if(f.smart==='poi'){
+    form.header(lines.shift());form.spacer();form.label(lines.join('\n'))
+   }else form.label(safe(f.content))
+   if(f.smart!=='poi')form.divider()
+  }
+  if(f.matches)tpSearch(form,f,finish);else if(f.kind==='custom'){
    const vals=f.fields.map(x=>{
     if(x.type==='label'){form.label(x.label);return null}
     const opt={clientWritable:true};
@@ -123,8 +135,11 @@ async function tpOpen({id,name,f}){
     const v=new ObservableNumber(x.value,opt);
     form.dropdown(x.label,v,x.items.map((label,value)=>({label,value})));return v
    });
-   form.button('提交',()=>finish(vals.map(v=>v?v.getData():null)));
-  }else{
+   const submit=()=>finish(vals.map(v=>v?v.getData():null))
+   if(f.smart==='prefs')rowUI(form,button(C.back,()=>finish(null,0,s.tpParent==='coreSettings'?'settings':'tps gui')),button(C.ok,submit))
+   else if(f.smart==='new'||f.smart==='rename')rowUI(form,button(C.cancel,()=>finish(null,0,'tps gui home')),button(C[f.smart],submit))
+   else form.button('提交',submit);
+  }else if(!tpButtons(form,f,finish,p,s)){
    const count=Math.ceil(f.buttons.length/limit);
    if(count>1)form.label('第 '+(page+1)+' / '+count+' 页');
    f.buttons.slice(page*limit,(page+1)*limit).forEach((s,i)=>form.button(s,()=>finish(page*limit+i)));
@@ -140,7 +155,13 @@ async function tpOpen({id,name,f}){
   if(tpActive.get(name)!==form)return;
   tpActive.delete(name);
   if(move){page+=move;continue}
-  system.runTimeout(()=>tpAnswer(p,id,result),3);return;
+  system.runTimeout(()=>{
+    if(!p.isValid)return
+    tpAnswer(p,id,result)
+    if(follow==='main')root(s,'main')
+    else if(follow==='settings')root(s,'coreSettings')
+    else if(follow)command(p,follow)
+   },3);return;
  }
 }
 system.afterEvents.scriptEventReceive.subscribe(ev=>{

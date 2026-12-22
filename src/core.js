@@ -1,4 +1,3 @@
-
 // Smart Lindong. All file paths, actions and event identifiers are server-owned.
 const smartDir='mods/LDPublicData/',readSmart=(path,def)=>{try{return JSON.parse(File.readFrom(path))??def}catch{return def}}
 const smartConfig=readSmart(smartDir+'settings.json',{}),smartSessions=new Map(),smartCache={}
@@ -14,7 +13,7 @@ function smartStore(key){
  return value
 }
 function smartUser(p){
- const key=p.realName
+ const key=ldPlayerName(p)
  let s=smartSessions.get(key)
  const x=String(p.xuid||'')
  if(!s||s.x!==x){
@@ -33,7 +32,7 @@ function smartSave(s,token,patch){
  s.data=data;return true
 }
 function smartSend(p,kind,data){
- const raw=encodeURIComponent(JSON.stringify({name:p.realName,kind,data})),n=Math.ceil(raw.length/1040)
+ const raw=encodeURIComponent(JSON.stringify({name:ldPlayerName(p),kind,data})),n=Math.ceil(raw.length/1040)
  if(n>256)return false
  const id=Date.now().toString(36)+'x'+(++smartSeq)
  for(let i=0;i<n;i++){
@@ -46,6 +45,24 @@ function smartNews(){
  const t=Date.now()
  return (smartStore('news')?.data||[]).filter(v=>v.time<=t&&(!v.expires||v.expires>t))
 }
+function articlePages(body){
+ const pages=[]
+ let page='',count=0
+ function flush(){if(page){pages.push(page);page='';count=0}}
+ for(const row of body.match(/[^\n]*\n|[^\n]+$/g)||[]){
+  if(/^#{1,6}\s/.test(row)&&page.trim())flush()
+  let pending=Array.from(row)
+  while(pending.length){
+   const size=Math.min(118,pending.length)
+   if(count+size>118)flush()
+   const piece=pending.splice(0,size).join('')
+   page+=piece;count+=size
+  }
+ }
+ flush()
+ return pages.length?pages:['']
+}
+
 function smartInfo(p,kind,token='',page=0){
  const s=smartUser(p),c=smartStore('news'),news=smartNews(),v=news.find(n=>n.token===token)||(!token&&news[0])
  const meta=n=>({title:n.title,date:n.date,token:n.token,...s.data[n.token]})
@@ -55,7 +72,7 @@ function smartInfo(p,kind,token='',page=0){
  }
  if(kind==='join'||kind==='detail'){
   if(!v)return smartInfo(p,'news')
-  const pages=Array.from(v.body).join('').match(/(?:\r\n|[\s\S]){1,360}/gu)||['']
+  const pages=articlePages(v.body)
   const index=Math.max(0,Math.min(pages.length-1,kind==='join'||page<0?s.data[v.token]?.page||0:page))
   return smartSend(p,kind,{...meta(v),body:pages[index],page:index,pages:pages.length,latest:v===news[0],stale:c?.stale,at:c?.at})
  }
@@ -68,11 +85,12 @@ function smartMute(p,off,token){
  return !!v&&smartSave(smartUser(p),v.token,{muted:off})
 }
 function smartJoin(p){
+ const playerName=ldPlayerName(p)
  if(!publicOn)return false
  const state=smartUser(p)
  let tries=0
  function poll(){
-  if(smartSessions.get(p.realName)!==state)return
+  if(smartSessions.get(playerName)!==state)return
   try{
    if(smartNews().length){smartInfo(p,'join');return}
    if(++tries<6)setTimeout(poll,2500)
@@ -80,7 +98,7 @@ function smartJoin(p){
  }
  setTimeout(poll,2500);return true
 }
-mc.listen('onLeft',p=>smartSessions.delete(p.realName))
+mc.listen('onLeft',p=>smartSessions.delete(ldPlayerName(p)))
 mc.listen('onServerStarted',()=>{
  const cmd=mc.newCommand('ldcore','智慧临东',PermType.Any)
  cmd.setAlias('智慧临东')
@@ -93,13 +111,13 @@ mc.listen('onServerStarted',()=>{
    if(!/^[a-zA-Z0-9_]{1,110}$/.test(a))return out.error('invalid')
    const [kind,token,n]=a.split('_'),s=smartUser(p)
    const ok=()=>out.success('')
-   if(kind==='main')return smartSend(p,'main',{})?ok():out.error('DDUI')
+   if(['main','wallet','yct'].includes(kind))return smartSend(p,kind,{})?ok():out.error('DDUI')
    if(kind==='profile'||kind==='hide'||kind==='wear'){
     const role=/^[1-9]\d{5,19}$/.test(s.x)&&readSmart('mods/LDTitle/roles.json',{})[s.x]
     const title=role&&(!role.opOnly||p.isOP())?role.title:''
     if(kind!=='profile'){
      if(!title||!smartSave(s,'title',{hidden:kind==='hide'}))return out.error('未保存，请稍后重试。')
-     p.rename(kind==='hide'?p.realName:'['+title+'] '+p.realName)
+     p.rename(kind==='hide'?ldPlayerName(p):'['+title+'] '+ldPlayerName(p))
     }
     return smartSend(p,'profile',{title,hidden:!!s.data.title?.hidden})?ok():out.error('DDUI')
    }
@@ -117,7 +135,15 @@ mc.listen('onServerStarted',()=>{
     return smartInfo(p,kind,token,n===undefined?-1:+n)?ok():out.error('DDUI')
    }
    return out.error('invalid')
-  }catch{return out.error('DDUI')}
+  }catch(e){return out.error('DDUI')}
  })
  cmd.setup()
 })
+
+
+// Offline BDS can return an empty realName. Never use this helper to grant privileges.
+function ldPlayerName(p){
+ const n=p.realName||p.name
+ if(typeof n!=='string'||!n.trim()||Object.prototype.hasOwnProperty.call(Object.prototype,n))throw Error('LDCore unavailable player name')
+ return n
+}

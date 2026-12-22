@@ -38,7 +38,7 @@ function button(label,onClick,icon,disabled=false){
  return {label,onClick,options}
 }
 function rowUI(form,...buttons){
- if(form.multiButtonRow&&buttons.length>1)form.multiButtonRow(buttons)
+ if(form.multiButtonRow&&buttons.length>1&&buttons.every(v=>typeof v.label!=='string'||v.label.length<=(buttons.length===2?4:3)))form.multiButtonRow(buttons)
  else for(const b of buttons)form.button(b.label,b.onClick,b.options)
 }
 function drawImage(form,key,width=1,onClick){
@@ -51,7 +51,7 @@ function renderSmart(s){
  const p=s.p,name=s.name,a=s.stack.at(-1)
  if(!a||!p.isValid||sessionsUI.get(p.id)!==s)return
  releaseSmart(name)
- const form=new CustomForm(p,a.title??C[a.k]??C.main).closeButton()
+ const form=new CustomForm(p,a.title??C[a.k]??C.main)
  const slot={form,seq:++s.seq},seq=s.seq
  opened.set(name,slot)
  function once(fn){return ()=>{
@@ -60,7 +60,8 @@ function renderSmart(s){
   try{form.close()}catch{}
   system.runTimeout(()=>{if(p.isValid&&s.seq===seq&&sessionsUI.get(p.id)===s)fn()},3)
  }}
- const text=x=>form.label(x),line=()=>form.divider(),row=(...b)=>rowUI(form,...b)
+ let afterText=false
+ const text=x=>{form.label(x);afterText=true},line=()=>{form.divider();afterText=false},row=(...b)=>{if(afterText)form.spacer();afterText=false;rowUI(form,...b)}
  const b=(key,fn,icon,disabled=false)=>button(C[key]??key,once(fn),icon,disabled)
  const go=(key,data)=>push(s,key,data),again=()=>renderSmart(s)
  const back=()=>{s.stack.pop();if(!s.stack.length)root(s,'main');else again()}
@@ -72,14 +73,14 @@ function renderSmart(s){
   if(!builder)throw Error('page')
   builder(api)
   const done=()=>{if(opened.get(name)===slot){opened.delete(name);s.stack=[]}}
-  form.show().then(done,()=>{done();if(p.isValid)p.sendMessage(C.savingError)})
+  form.show().then(()=>{done()},e=>{console.warn('[LDUI] show rejected '+e.name);done();if(p.isValid)p.sendMessage(C.savingError)})
   system.runTimeout(()=>{if(opened.get(name)===slot){releaseSmart(name);s.stack=[]}},6000)
  }catch(e){releaseSmart(name);console.warn('[Smart] render '+a.k+' '+e.name);p.sendMessage(C.savingError)}
 }
 const shortcuts={news:'ldcore news',profile:'ldcore profile',art:'mapart',noticePrefs:'ldcore noticePrefs',tpPrefs:'tps gui setting',placeSearch:'ldplace placeSearch',traffic:'ldplace traffic',lookup:'ldplace lookup',navTo:'ldplace navTo'}
 for(const [k,groups] of Object.entries({
- main:[['yct','passHub'],['tp','art'],['profile','coreSettings']],
- yct:[['news','traffic'],['navTo','lookup']],
+ main:[['yct','passHub'],['tp','art'],['profile'],['coreSettings']],
+ yct:[['news'],['traffic'],['navTo'],['lookup']],
  coreSettings:[['noticePrefs','tpPrefs'],['about']]
 })){
  registerPage(k,({form,b,row,go,ret,run,s})=>{
@@ -93,7 +94,7 @@ for(const [k,groups] of Object.entries({
  })
 }
 registerPage('about',({form,text,line,row,b,ret,go})=>{
- drawImage(form,'brand',0.28)
+ drawImage(form,'brand',0.52)
  form.header(T('projectVersion',{version}));line();text(C.developer);text(C.developerName)
  row(ret,b('changelog',()=>go('changelog')))
 })
@@ -137,10 +138,13 @@ function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,s
   form.dropdown(C.artDate,order,[C.newestSort,C.oldestSort].map((label,value)=>({label,value})))
  }
  const hits=new ObservableString(''),nothing=new ObservableBoolean(false)
- const controls=[0,1,2].map(()=>({title:new ObservableString(''),visible:new ObservableBoolean(false)}))
+ const controls=[0,1,2].map(()=>({title:new ObservableString(''),full:new ObservableString(''),long:new ObservableBoolean(false),visible:new ObservableBoolean(false)}))
  let result=[]
- form.label(hits)
- for(const v of controls)form.button(v.title,once(()=>{if(v.item)choose(v.item,result)}),{visible:v.visible})
+ form.label(hits);form.spacer()
+ for(const v of controls){
+  form.label(v.full,{visible:v.long})
+  form.spacer({visible:v.long});form.button(v.title,once(()=>{if(v.item)choose(v.item,result)}),{visible:v.visible})
+ }
  form.button(C.clear,()=>input.setData(''),{visible:nothing})
  const prev=new ObservableBoolean(false),next=new ObservableBoolean(false)
  const nav=(k,delta,visible)=>({label:C[k],onClick:()=>{a.page+=delta;fill()},options:{visible}})
@@ -155,24 +159,63 @@ function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,s
   const pages=Math.ceil(result.length/3);a.page=Math.max(0,Math.min(a.page||0,pages-1))
   prev.setData(a.page>0);next.setData(a.page+1<pages);nothing.setData(!result.length)
   hits.setData(!result.length?C[empty]:sort?T('artCount',{n:result.length}):pages>1?T('count',{page:a.page+1,pages}):'')
-  controls.forEach((v,i)=>{v.item=result[a.page*3+i];v.visible.setData(!!v.item);v.title.setData(v.item?caption(v.item):'')})
+  controls.forEach((v,i)=>{v.item=result[a.page*3+i];v.visible.setData(!!v.item);const cap=v.item?caption(v.item):''
+   v.long.setData(cap.length>14);v.full.setData(cap.length>14?cap:'')
+   v.title.setData(cap.length>14?'查看详情':cap)})
  }
  const update=()=>{a.page=0;fill()}
  input.subscribe(update);if(order)order.subscribe(update);fill()
 }
 
+registerPage('walls',({form,a,go,row,ret,text,once,run})=>{
+ const input=new ObservableString(a.q,{clientWritable:true})
+ form.textField('结构名、关键词或尺寸',input)
+ function query(page){
+  const value=Array.from(input.getData().trim()).slice(0,48).join('')
+  const hex=value.split('').map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')||'0'
+  run('mapart walls p'+(value===a.q?page:0)+'_'+hex)
+ }
+ form.button(C.find,once(()=>query(0)))
+ form.divider()
+ form.label(a.total?'共 '+a.total+' 组　'+T('count',{page:a.page+1,pages:a.pages}):C.empty)
+ form.spacer()
+ for(const m of a.works){
+  const size=m.cols+'×'+m.rows
+  const label=m.name+'　'+size
+  const long=Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0)>27
+  if(long){form.label(safe(m.name));form.spacer()}
+  form.button(long?size+'　查看详情':safe(label),once(()=>go('work',{m,title:'地图画详情',order:a.works,creative:a.creative})))
+ }
+ form.spacer()
+ const nav=[]
+ if(a.page)nav.push(button(C.prev,once(()=>query(a.page-1))))
+ nav.push(ret)
+ if(a.page+1<a.pages)nav.push(button(C.next,once(()=>query(a.page+1))))
+ row(...nav)
+})
+
+
 registerPage('art',api=>{
+
  const {a,go}=api
- listUI(api,a.works,'artHint',m=>[m.name,m.id,m.area,...m.tags,...m.aliases,m.date,m.date.replaceAll('-',''),m.cols+'x'+m.rows].join(' '),
+ listUI(api,a.works,'artHint',m=>[m.name,m.id,m.area,m.fileCreated,m.fileCreated?.replaceAll('-',''),...m.tags,...m.aliases,m.date,m.date.replaceAll('-',''),m.cols+'x'+m.rows].join(' '),
  m=>T('artResult',{...m,date:m.date||C.age}),(m,order)=>go('work',{title:m.name,m,order,creative:a.creative}),a.works.length?'empty':'noWorks',true)
 })
 registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
  const m=a.m
- text(T('artSize',{...m,total:m.cols*m.rows}))
- text(C.artDate+'　'+(m.date||C.unknown))
+ if(m.structure){form.header(safe(m.name));form.spacer();text(safe(m.structure))}
+ text(T('artSize',{...m,total:m.total??m.cols*m.rows}))
+ if(m.fileDate){
+  text('原图修改日期　'+m.fileDate)
+  text('文件创建日期　'+m.fileCreated)
+ }else if(!m.structure)text(C.artDate+'　'+(m.date||C.unknown))
+ if(Number.isInteger(m.x))text('主世界　X '+m.x+'　Y '+m.y+'　Z '+m.z)
  const img='map_'+m.id
- if(assets.includes(img))drawImage(form,img,0.72,once(()=>go('preview',{title:m.name,img})))
- else if(m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('enlarge',()=>command(p,'mapart preview '+m.id)))
+ if(assets.includes(img))drawImage(form,img,1,once(()=>go('preview',{title:m.name,img})))
+ else if(m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('手持预览（需空手）',()=>{
+  if(!command(p,'mapart preview '+m.id)){a.msg='请空出主手，并使用创造模式。';again()}
+  else system.runTimeout(()=>{if(p.isValid&&s.stack.at(-1)===a&&!opened.has(p.name)&&!tpActive.has(p.name))again()},175)
+ },null,!a.creative))
  else text(C.previewMissing)
  if(m.width&&m.height)text(T('artPixels',m))
  if(!a.creative)text(C.artNote)
@@ -184,14 +227,14 @@ registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
  },null,!a.creative||!m.ready))
  function move(d){
   a.m=a.order[(a.order.indexOf(m)+a.order.length+d)%a.order.length]
-  a.title=a.m.name;a.msg='';again()
+  a.title=a.m.structure?'地图画详情':a.m.name;a.msg='';again()
  }
  if(a.order.length>1)row(b('newer',()=>move(-1)),ret,b('older',()=>move(1)))
  else row(ret)
 })
 registerPage('preview',({form,a,row,ret})=>{drawImage(form,a.img);row(ret)})
 registerPage('block',({a,row,b,ret,text,go})=>{
- text(C.claimed);text(T('artCode',{structure:'ldcore:mapart_'+a.m.id}));text(C.blockHelp)
+ text(C.claimed);text(T('artCode',{structure:a.m.structure||'ldcore:mapart_'+a.m.id}));text(a.m.structure?'放置刚领取的结构方块，核对加载名称和方向后再加载。':C.blockHelp)
  row(ret,b('assist',()=>go('assist',{m:a.m})))
 })
 export function layout(m,rot,base){
@@ -218,7 +261,7 @@ for(const key of ['assist','placeGuide','originTitle'])registerPage(key,({a,p,fo
   }});return
  }
  if(key==='placeGuide'){
-  text(l.face);text(T('artCode',{structure:'ldcore:mapart_'+m.id}))
+  text(l.face);text(T('artCode',{structure:m.structure||'ldcore:mapart_'+m.id}))
   text(T('wallGuide',m)+' '+T('loadGuide',{angle:rot*90}))
   text(T('baseCoord',{xyz:base.join(', ')}));text(T('rangeArt',l.art));text(T('rangeWall',l.wall))
   text(C.noteGuide+' '+C.warnGuide);row(ret);return
@@ -249,7 +292,7 @@ for(const k of ['news','history','noticePrefs'])registerPage(k,api=>{
   text(safe(m.title));text(m.muted?C.prefsOff:C.prefsOn)
   row(ret,muteButton(api,m));return
  }else{
-  text(C.latest);row(button(T(m.read?'current':'unread',{headline:safe(m.title)}),api.once(()=>articleLink(run,m)),'news'))
+  api.form.header(C.latest);if(m.title.length>10)text(safe(m.title));row(button(T(m.read?'current':'unread',{headline:m.title.length>10?'阅读全文':safe(m.title)}),api.once(()=>articleLink(run,m)),'news'))
   line();row(b('history',()=>run('ldcore history')))
  }
  row(ret,b('refresh',refresh))
@@ -268,7 +311,15 @@ registerPage('detail',api=>{
  const {p,a,row,b,text,line,run,back,s}=api
  text(a.date)
  if(a.stale)text(T('cache',{sync:new Date(a.at).toISOString().slice(11,16)+' UTC'}))
- line();text(safe(a.body))
+ line()
+ if(!a.body)text('雨城通未提供本条正文。')
+ else for(const part of safe(a.body).split(/\r?\n/)){
+  const heading=part.match(/^#{1,6}\s+(.+)$/)
+  if(heading)api.form.header(heading[1])
+  else if(part.trim())text(part)
+  else api.form.spacer()
+ }
+ api.form.spacer()
  const turn=n=>run('ldcore detail_'+a.token+'_'+(a.page+n))
  if(a.pages>1){
   text(T('count',{page:a.page+1,pages:a.pages}))
@@ -281,6 +332,7 @@ registerPage('detail',api=>{
 })
 function openSmart(p,kind,data){
  const s=session(p),top=s.stack.at(-1)
+ if(kind==='walls'){if(top?.k==='walls')s.stack.pop();else if(top?.k!=='main')s.stack=[];return push(s,'walls',{...data,title:'地图画检索'})}
  if(kind==='main')return root(s,'main')
  if(kind==='wallet')return root(s,'cardDetail')
  if(kind==='yct')return root(s,'yct')

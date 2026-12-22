@@ -62,7 +62,7 @@ const signal=k=>({subscribe:f=>events[k]=f})
 class Obs{constructor(v){this.v=v}getData(){return this.v}setData(v){this.v=v;this.cb?.()}subscribe(fn){this.cb=fn}}
 class Form{
  constructor(p,t){this.p=p;this.title=t;this.buttons=[];this.inputs=[];this.text=[];assert.ok(t)}
- closeButton(){return this}label(t){assert.notEqual(t,undefined);this.text.push(t);return this}
+ spacer(){return this}closeButton(){throw Error('unexpected Close')}label(t){assert.notEqual(t,undefined);this.text.push(t);return this}
  header(v){return this.label(v)}divider(){return this}image(){return this}
  button(label,onClick,options){assert.ok(label);this.buttons.push({label,onClick,options});return this}
  multiButtonRow(v){assert.ok(v.length<=3);v.forEach(b=>this.button(b.label,b.onClick,b.options));return this}
@@ -100,7 +100,7 @@ function testUI(){
  const m={id:'example',name:'示例',cols:13,rows:6,tags:[],aliases:[],area:'展区',date:'2026-02-02',facing:2,ready:true}
  for(let i=0;i<4;i++)assert.equal(ui.layout(m,i,[100,70,200]).art.end,i%2?'100, 76, 212':'112, 76, 200')
  show('art',{works:[m],creative:true});shown.get(p).inputs[0].setData('示例 2026年02月')
- click('示例　13 × 6 格　2026-02-02');click('assist');click('turnRight');click('placeGuide');click('back');click('back');click('block',true)
+ click('查看详情');click('assist');click('turnRight');click('placeGuide');click('back');click('back');click('block',true)
  assert.equal(commands.filter(x=>x==='mapart claim example').length,1)
  show('main');events.dim({player:p});assert(!shown.has(p));assert(shown.has(q))
  events.left({playerName:'2'});assert(!shown.has(q))
@@ -127,7 +127,7 @@ function extraTests(){
  assert.throws(()=>runtime.preview({},{ready:true}),/管理员/)
  console.log('PASS synthetic map data, palette decode, mock stream, default disabled')
  let f,reply,confirm,blocked=false,jumps=0,denied=0
- const pl={pos:{dimid:0,x:100,z:100,y:65},blockPos:{dimid:0,x:100,z:100,y:65},gameMode:1,isFlying:true,tell(){denied++}}
+ const pl={name:'tester',realName:'',pos:{dimid:0,x:100,z:100,y:65},blockPos:{dimid:0,x:100,z:100,y:65},gameMode:1,isFlying:true,tell(){denied++}}
  const cfg={enabled:true,landings:{t:{x:3,z:4,dimid:0,y:65,skyY:104,world:'test'}},floorBlocks:['stone']}
  const record={at:Date.now(),data:[{...markers[0],world:'test'}]}
  const tp=vm.createContext({C,File:{readFrom:k=>JSON.stringify(k.endsWith('settings.json')?cfg:record),exists:k=>k.endsWith('places.json')},
@@ -135,7 +135,7 @@ function extraTests(){
  Config:{Warp:{Enable:true,GoWarp:0},PlayerSeting:{SecondaryConfirmation:true}},db:{get:()=>({})},
  TpDialog:class{addInput(){}},tpSend(p,form,cb){f=form;reply=cb},tpModal(...args){confirm=args.at(-1)},
  IntPos:class{constructor(x,y,z){this.y=y}},WarpCore:{GoWarp(p,r){assert.equal(r.y,104);jumps++}}})
- vm.runInContext(src('src/smart.js').split('\n')[2]+'\n'+src('src/places.js'),tp)
+ vm.runInContext(src('src/core.js').slice(src('src/core.js').indexOf('function ldPlayerName'))+'\n'+src('src/smart.js').split('\n')[2]+'\n'+src('src/places.js'),tp)
  tp.smartPlaces(pl,'placeSearch');reply(pl,['','0'])
  assert.ok(f.content.includes('104')&&f.content.includes('路'));reply(pl,2)
  blocked=true;confirm(pl,true);assert.equal(denied,1);assert.equal(jumps,0)

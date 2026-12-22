@@ -28,8 +28,11 @@ words=json.loads(read(P('src/copy.js')).split(' = ',1)[1].strip().rstrip(';'))
 copy='const C='+json.dumps(words,ensure_ascii=False)+';\n'
 fmt="const T=(k,v)=>C[k].replace(/\\{(\\w+)\\}/g,(_,key)=>String(v[key]??''));\n"
 put(bp/'scripts/copy.js',read(P('src/copy.js')))
-smart=read(P('src/core.js')).replace("if(kind==='main')return smartSend(p,'main',{})","if(['main','wallet','yct'].includes(kind))return smartSend(p,kind,{})")
-smart=smart.replace('function smartJoin(p){','function smartJoin(p){\n const playerName=p.realName').replace('smartSessions.get(p.realName)!==state','smartSessions.get(playerName)!==state')
+smart=read(P('src/core.js'))
+def adapt_names(s):
+ import re
+ return re.sub(r'([a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*)\.realName\b',r'ldPlayerName(\1)',s)
+helper=smart[smart.index('// Offline BDS'):]
 s=src('LDCore')
 s=replace(s,'inspect(m,2);show(m,p,false)','inspect(m,2);if(!m.c.LOADING_POP_UP_WINDOW||!smartJoin(p))show(m,p,false)')
 s=replace(s,"if(args.action==='mute'||args.action==='unmute'){","""if(publicOn&&!args.action&&smartStore('news')&&smartInfo(origin.player,'news'))return out.success('')
@@ -38,7 +41,7 @@ s=replace(s,"if(args.action==='mute'||args.action==='unmute'){","""if(publicOn&&
                       const off=args.action==='mute'
                       return smartMute(origin.player,off)?out.success(off?C.muted:C.resumed):out.error(C.savingError)
                     }""")
-put(mods/'LDCore/index.js',copy+s+'\n'+smart)
+put(mods/'LDCore/index.js',copy+adapt_names(s)+'\n'+smart)
 put(mods/'LDCore/state/.keep','')
 s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[String(p.xuid)];
  if(r&&/^[1-9][0-9]{5,19}$/.test(String(p.xuid))){
@@ -46,22 +49,8 @@ s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[Strin
  }""")
 put(mods/'LDTitle/index.js',s)
 s=src('LDCore-MapArt')
-s=replace(s,"const works=find(p,'all','').map(({id,name,area,tags,aliases,rows,cols,ready})=>({id,name,area,tags,aliases:aliases||[],rows,cols,ready}));","""let catalog={}
-  try{catalog=JSON.parse(File.readFrom('mods/LDMapIndex/images.json'))||{}}catch{}
-  const works=find(p,'all','').map(({id,name,area,tags,aliases,rows,cols,ready,createdAt,source})=>({
-   id,name,area,tags,aliases:aliases||[],rows,cols,ready,date:typeof createdAt==='string'?createdAt.slice(0,10):'',
-   facing:source?.facing,width:catalog[id]?.width,height:catalog[id]?.height
-  }));""")
-s=replace(s,"if(!works.length){p.tell('当前账号没有可见作品，请检查作品可见范围或管理员权限。');return}","")
-s=replace(s,"if(payload.length>1800||!mc.runcmdEx('scriptevent ldmapart:open '+payload)?.success)open(p);","""if(payload.length<=1800){
-   if(!mc.runcmdEx('scriptevent ldmapart:open '+payload)?.success)open(p)
-  }else if(!smartSend(p,'art',{creative,works}))open(p);""")
-s=replace(s,"if(action==='info'||action==='claim'){","if(action==='info'||action==='claim'||action==='preview'){")
-s=replace(s,"return action==='claim'?claim(p,w):detail(w);","return action==='preview'?preview(p,w):action==='claim'?claim(p,w):detail(w);")
-s=replace(s,"'info','claim','all'","'info','claim','preview','all'")
-s=replace(s,"facing:source?.facing,width:","preview:previewOn&&op(p)&&p.gameMode===1&&File.exists('mods/LDCore-MapArt/previews/'+id+'.pal'),facing:source?.facing,width:")
 put(mods/'LDCore-MapArt/preview.flag','disabled')
-put(mods/'LDCore-MapArt/index.js',read(P('src/preview.js'))+'\n'+s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date"))
+put(mods/'LDCore-MapArt/index.js',read(P('src/preview.js'))+'\n'+s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date")+'\n'+helper)
 if args.tp:
  s=read(args.tp)
  if sha(s.encode())!='260ffea761ed2c6a39522e1483192f05ddc9d27dc5ab1ee95a57d8f23179f58c':
@@ -128,13 +117,13 @@ if args.tp:
   s=replace(s,'throw Error("TPR destination failed");','throw Error("TPR destination failed");\n        settled=true;')
   s=replace(s,'function _fail(player2, e) {','function _fail(player2, e) {\n      if(settled)return;settled=true;')
   s=replace(s,'Money_Mod.addMoney(player2, Config.TPR.Money);','if(charged)Money_Mod.addMoney(player2, Config.TPR.Money);')
-  put(mods/'TpSystem/index.js',s)
+  put(mods/'TpSystem/index.js',helper+'\n'+adapt_names(s))
 
  adapt_tp(s)
 node=mods/'LDPublicData'
 put(node/'index.js',read(P('src/public-data.js')))
 dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
-dump(node/'settings.json',dict(enabled=False,categories={},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
+dump(node/'settings.json',dict(enabled=False,allowCityFlight=False,categories={'bus-stop': '公交站', 'road': '道路', 'transit-line': '交通线路', 'facility': '设施', 'metro-entrance': '地铁出入口', 'commerce': '商业', 'residence': '住宅', 'park': '公园', 'metro-station': '地铁站', 'ordinary-entrance': '出入口', 'scenery': '景点', 'dining': '餐饮', 'tram-station': '有轨电车站', 'education': '教育', 'museum': '博物馆', 'public-service': '公共服务', 'parking': '停车场', 'industry': '工业', 'railway-station': '火车站', 'sports': '体育', 'ferry-port': '码头', 'coach-station': '客运站'},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
 manifest=load(P('base-src/ui/manifest.json'))
 manifest['header']['name']=words['main']+' DDUI'
 manifest['header']['version']=[0,3,0]
@@ -144,30 +133,6 @@ dump(bp/'manifest.json',manifest)
 pack='ba0a4e70-df94-4557-8be4-a4c6533ce3a4'
 dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,0],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,0])]))
 s=read(P('base-src/ui/scripts/main.js'))
-s=replace(s,"open(player,data.works,data.creative).catch(fail)","openDeferred(player,'art',data,1)")
-s=replace(s," const name='ldbuild_we';"," const name='ldbuild_we';resetSmart(name);")
-s=replace(s,' tpClose(name);\n let page=0;',""" tpClose(name);releaseSmart(name)
- const s=session(p);s.seq++
- let page=0;""")
-s=replace(s,"f.title.trim()||'临东传送'","C[f.smart]||f.title.trim()||'临东传送'")
-s=replace(s,"function finish(value,step=0){","let follow='';function finish(value,step=0,after=''){")
-s=replace(s,'done=true;result=value;move=step;form.close()','done=true;result=value;move=step;follow=after;form.close()')
-s=replace(s,"if(f.content.trim())form.label(f.content);","if(f.content.trim()&&!['home','warp','tp'].includes(f.smart))form.label(safe(f.content));")
-s=replace(s,"if(f.kind==='custom'){","if(f.matches)tpSearch(form,f,finish);else if(f.kind==='custom'){")
-s=replace(s,"form.button('提交',()=>finish(vals.map(v=>v?v.getData():null)));","""const submit=()=>finish(vals.map(v=>v?v.getData():null))
-   if(f.smart==='prefs')rowUI(form,button(C.back,()=>finish(null,0,s.tpParent==='coreSettings'?'settings':'tps gui')),button(C.ok,submit))
-   else if(f.smart==='new'||f.smart==='rename')rowUI(form,button(C.cancel,()=>finish(null,0,'tps gui home')),button(C[f.smart],submit))
-   else form.button('提交',submit);""")
-s=replace(s,'}else{\n   const count=Math.ceil(f.buttons.length/limit);','}else if(!tpButtons(form,f,finish,p,s)){\n   const count=Math.ceil(f.buttons.length/limit);')
-s=replace(s,'system.runTimeout(()=>tpAnswer(p,id,result),3);return;',"""system.runTimeout(()=>{
-    if(!p.isValid)return
-    tpAnswer(p,id,result)
-    if(follow==='main')root(s,'main')
-    else if(follow==='settings')root(s,'coreSettings')
-    else if(follow)command(p,follow)
-   },3);return;""")
-s=replace(s,'tpActive.set(name,form);',"""tpActive.set(name,form);
-  system.runTimeout(()=>{if(tpActive.get(name)===form)tpClose(name)},6000)""")
 put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+read(P('src/tp-ui.js')))
 assets=[]
 for img in sorted(P('textures').glob('*.png')):
@@ -175,16 +140,17 @@ for img in sorted(P('textures').glob('*.png')):
  put(rp/'textures/smart'/img.name,img.read_bytes())
  assets.append(img.stem)
 if sum(i.stat().st_size for i in written if i.suffix=='.png')>150*1024:raise ValueError('UI size budget exceeded')
-put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}",packId="{pack}";\n')
+put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}-rc.2",packId="{pack}";\n')
 print('Built',len(words),'strings',len(assets),'textures')
 
 for i in sorted(P('examples').rglob('*.json')):put(out/i,read(i))
+put(out/'tools/index_structures.py',read(P('tools/index_structures.py')))
 for i in ['LICENSE','README.md','NOTICE.md']:put(out/i,read(P(i)))
 extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
-name='LD-Core-'+version+'-rc.1'+('-local-tp' if args.tp else '')+'.zip'
+name='LD-Core-'+version+'-rc.2'+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
   info=zipfile.ZipInfo(p.relative_to(out).as_posix())

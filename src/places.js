@@ -1,4 +1,3 @@
-
 // These menus run inside TpSystem. No coordinates or prices come from a player command.
 function smartPlaces(p,view){
  const base='mods/LDPublicData/'
@@ -31,25 +30,75 @@ function smartPlaces(p,view){
  const isLine=view==='traffic'
  const places=(data?.data||[]).map(m=>({...m,category:category(m)}))
  const all=isLine?transit.data.map(l=>({dest:l.name,category:C.traffic,line:l})):places
+ if(view==='navTo')for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
  if(view==='lookup'){
   for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
   for(const n of cached('news')?.data||[])if(!n.expires||n.expires>Date.now())all.push({dest:n.title,category:C.news,news:n.token})
  }
- function route(pl,m){
-  const names=[m.dest,...(m.aliases||[])]
-  const routes=m.line?[m.line]:(transit?.data||[]).filter(l=>l.stations.some(t=>names.includes(t)))
-  const body=routes.slice(0,5).map(l=>l.name+'\n'+l.stations.join(' → ')).join('\n\n')||C.noPlace
-  const options=[C.back,C.showPass]
-  if(!m.line)options.push(C.jumpVia)
-  menu(pl,'route',body,options,(q,i)=>{
-   if(i===0)show(q,view)
-   if(i===1)q.runcmd('ldcore wallet')
-   if(i===2&&!m.line)detail(q,m,false)
-  })
+ function route(pl,m,selected=null,reverse=false,page=0){
+  const norm=t=>t.trim().replace(/(地铁站|公交站|站)$/,'')
+  const names=[m.dest,...(m.aliases||[])].map(norm).filter(Boolean)
+  const routes=m.line?[m.line]:(transit?.data||[]).filter(l=>l.stations.some(t=>names.includes(norm(t))))
+  const labels=[],actions=[]
+  const add=(s,fn)=>{labels.push(s);actions.push(fn)}
+  const send=(title,body)=>menu(pl,'route',body,labels,(q,i)=>{if(Number.isInteger(i))actions[i]?.(q)},{title})
+  const back=q=>m.line?results(q,lastQuery,lastPage):detail(q,m,false)
+  if(!routes.length){
+   add('返回',back)
+   add('查找线路',q=>show(q,'traffic'))
+   return send('途经线路',m.dest+'\n'+(!transit?'公交数据暂不可用。':'没有匹配到同名站点。'))
+  }
+  if(!selected&&routes.length>1){
+   for(const l of routes.slice(page*5,page*5+5))add(l.name,q=>route(q,m,l))
+   if(page)add('上一页',q=>route(q,m,null,false,page-1))
+   if((page+1)*5<routes.length)add('下一页',q=>route(q,m,null,false,page+1))
+   add(C.back,back)
+   return send('途经线路',m.dest+'　共 '+routes.length+' 条')
+  }
+  const l=selected||routes[0],stops=reverse?l.stations.slice().reverse():l.stations
+  const n=stops.length,pages=Math.max(1,Math.ceil(n/6)),start=page*6
+  const body=n?['起点　'+stops[0],'终点　'+stops[n-1],'共 '+n+' 站　'+T('count',{page:page+1,pages}),...stops.slice(start,start+6).map((s,i)=>String(start+i+1).padStart(2,'0')+'　'+s)].join('\n'):'暂无站点信息。'
+  if(page)add('上一页',q=>route(q,m,l,reverse,page-1))
+  if(page+1<pages)add('下一页',q=>route(q,m,l,reverse,page+1))
+  if(n>1)add(reverse?'恢复站序':'反向站序',q=>route(q,m,l,!reverse,0))
+  add(C.back,routes.length>1?q=>route(q,m,null,false,Math.floor(routes.indexOf(l)/5)):back)
+  add(C.showPass,q=>q.runcmd('ldcore wallet'))
+  if(!m.line)add(C.jumpVia,q=>detail(q,m,false))
+  send(l.name,body)
  }
+ let lastPage=0,lastQuery=''
+
+
  function resolve(pl,m,ground){
   if(pl.pos.dimid!==0)return {reason:C.wrongDim}
   const rule=cfg.landings?.[m.id]
+  if(!Config.Warp.Enable)return {reason:'公共传送已关闭。'}
+  if(!m.point)return {reason:'该地点没有可用坐标。'}
+  if(!data?.live||Date.now()-data.at>360000)return {reason:'地点数据已过期，请稍后再试。'}
+  if(!rule&&!m.world&&cfg.allowCityFlight===true){
+   const [x,z]=m.point.map(Math.round)
+   if(![x,z].every(Number.isSafeInteger)||Math.max(Math.abs(x),Math.abs(z))>29999984)return {reason:'目的地超出世界范围。'}
+   const d=Math.round(Math.hypot(pl.pos.x-x,pl.pos.z-z))
+   if(d<=8)return {reason:C.nearbyHere}
+   const read=y=>{try{return mc.getBlock(x,y,z,0)?.type}catch{return null}}
+   const air=y=>read(y)==='minecraft:air'
+   const target=(y,city)=>({x,y,z,city,fee:Config.Warp.GoWarp,coord:(city?C.sky:C.ground)+'　'+[x,y,z].join(', '),info:'相距约 '+d+' 格　'+(Config.Warp.GoWarp===0?'免费':Money_Mod.getEconomyStr(pl,Config.Warp.GoWarp))})
+   if(cfg.allowCityFlight&&Config.Warp.GoWarp===0&&pl.isOP()&&pl.gameMode===1&&!ground){
+    for(let y=Math.min(300,Math.max(128,Math.floor(pl.pos.y/16)*16+32));y<=316;y+=4){
+     if(!read(y)||air(y)&&air(y+1))return target(y,true)
+    }
+   }
+   if(!read(80))return {reason:'目的地区块未加载。'}
+   for(let y=180;y>=42;y--){
+    const type=read(y)
+    if(!type||type==='minecraft:air')continue
+    if((cfg.floorBlocks?.includes(type)||/^minecraft:(?:[a-z_]+_concrete|[a-z_]+_planks|smooth_stone|cobblestone|stone_bricks|bricks|quartz_block|grass|dirt)$/.test(type))&&air(y+1)&&air(y+2))return target(y+1,false)
+    break
+   }
+   return {reason:'地面有障碍或缺少可站立的方块。'}
+  }
+
+
   if(!data?.live||Date.now()-data.at>360000||!Config.Warp.Enable||!m.point||!rule||
    !m.world||rule.world!==(m.world||'')||rule.dimid!==0||!Number.isSafeInteger(rule.y))return {reason:C.poiNo}
   const [x,z]=m.point.map(Math.round)
@@ -68,12 +117,12 @@ function smartPlaces(p,view){
  }
  function detail(pl,m,ground){
   const r=resolve(pl,m,ground),pos=pl.blockPos
-  const body=[T('placeTitle',m),m.address&&T('poiAddress',m),m.description&&T('poiDescription',m),'',T('where',{loc:pos.dimid===0?T('safePoint',{x:pos.x,y:pos.y,z:pos.z}):Other.DimidToDimension(pos.dimid)}),r.info,r.reason||r.coord].filter(v=>v!=null).join('\n')
+  const body=[T('placeTitle',m),m.address?.trim()&&T('poiAddress',m),m.description?.trim()&&T('poiDescription',m),m.point&&(m.approx?'参考位置　':'目的地　')+m.point.map(Math.round).join(', '),'当前位置　'+[pos.x,pos.y,pos.z].join(', '),r.info,r.reason||r.coord].filter(Boolean).join('\n')
   const items=[C.back,C.poiRoute]
   if(!r.reason)items.push(C.placeJump)
   if(r.sky)items.push(ground?C.poiSky:C.poiGround)
   menu(pl,'poi',body,items,(q,i)=>{
-   if(i===0)return show(q,view)
+   if(i===0)return results(q,lastQuery,lastPage)
    if(i===1)return route(q,m)
    if(i===3&&r.sky)return detail(q,m,!ground)
    if(i!==2||r.reason)return
@@ -84,22 +133,27 @@ function smartPlaces(p,view){
     if(!now?.live||!fresh||fresh.dest!==m.dest||JSON.stringify(fresh.point)!==JSON.stringify(m.point))return u.tell(C.poiNo)
     const again=resolve(u,fresh,ground)
     if(again.coord!==r.coord||again.fee!==r.fee)return u.tell(C.poiNo)
+    if(again.city){
+     if(!u.runcmd('tp @s '+[again.x,again.y,again.z].join(' ')+' true'))u.tell('目的地有障碍或区块尚未加载，未传送。')
+     return
+    }
     WarpCore.GoWarp(u,new IntPos(r.x,r.y,r.z,0))
    }
-   if((db.get('PlayerSeting')[q.realName]||Config.PlayerSeting).SecondaryConfirmation)
+   if((db.get('PlayerSeting')[ldPlayerName(q)]||Config.PlayerSeting).SecondaryConfirmation)
     tpModal(q,C.poiConfirm,T('poiAsk',{dest:m.dest,coord:r.coord,cost:r.fee===0?C.cost:r.info}),C.confirm,C.cancel,execute)
    else execute(q,true)
   })
  }
  // Each packet carries only one result page. Search text never becomes a command.
  function results(pl,q='',page=0){
+  lastPage=page;lastQuery=q
   const terms=q.trim().toLowerCase().split(/\s+/)
-  const found=all.filter(m=>terms.every(t=>[m.dest,m.category,m.address,...(m.aliases||[])].join(' ').toLowerCase().includes(t)))
+  const found=all.filter(m=>terms.every(t=>[m.dest,m.category,m.address,...(m.aliases||[]),...(m.line?.stations||[])].join(' ').toLowerCase().includes(t)))
   const pages=Math.max(1,Math.ceil(found.length/3)),slice=found.slice(page*3,page*3+3)
   const f=new TpDialog('custom');f.smart=view;f.page=page;f.pages=pages
-  f.addInput(C[view==='lookup'?'findCity':view==='navTo'?'toCity':'placeQuery'],'',q)
+  f.addInput(view==='traffic'?'线路或站名':view==='lookup'?C.findCity:view==='navTo'?C.toCity:'地点名称或类别','',q)
   f.addInput('index','','')
-  f.matches=slice.map(m=>m.dest+(m.category?' · '+m.category:'')+(view==='placeSearch'?'　'+(!resolve(pl,m,false).reason?C.poiAble:C.poiBlock):''))
+  f.matches=slice.map(m=>m.dest)
   tpSend(pl,f,(u,v)=>{
    if(!v)return
    const [text,action]=v

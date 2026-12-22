@@ -37,7 +37,7 @@ const make=(id,colors)=>{
 const previews=new Map()
 const mapUUID=item=>item?.type==='minecraft:filled_map'?String(item.getNbt().toObject()?.tag?.map_uuid):''
 function releasePreview(p){
- const key=p.realName,id=previews.get(key)
+ const key=ldPlayerName(p),id=previews.get(key)
  if(!id)return
  const inv=p.getInventory()
  const slot=inv.getAllItems().findIndex(item=>mapUUID(item)===id)
@@ -49,7 +49,7 @@ function releasePreview(p){
 }
 function preview(p,w){
  if(!w||!w.ready||!previewOn||p.isSimulatedPlayer()||p.gameMode!==1||!p.isOP())throw Error('仅创造模式管理员可使用即时预览。')
- const key=p.realName
+ const key=ldPlayerName(p)
  if(previews.has(key)||!p.getHand().isNull())throw Error('请先空出主手。')
  const id=String(Date.now()*1000+Math.floor(Math.random()*1000))
  const packet=make(Number(id),palette(File.readFrom('mods/LDCore-MapArt/previews/'+w.id+'.pal')))
@@ -61,7 +61,7 @@ function preview(p,w){
   if(mapUUID(p.getHand())!==id||!p.sendPacket(packet))throw Error('无法预览。')
   setTimeout(()=>{
    if(previews.get(key)!==id)return
-   const user=mc.getOnlinePlayers().find(t=>t.realName===key)
+   const user=mc.getOnlinePlayers().find(t=>ldPlayerName(t)===key)
    if(user)try{releasePreview(user)}catch{logger.warn('preview cleanup failed')}
   },8000)
   return '临时地图将在 8 秒后收回。'
@@ -70,5 +70,5 @@ function preview(p,w){
 const previewOn=typeof File!=='undefined'&&File.exists?.('mods/LDCore-MapArt/preview.flag')&&File.readFrom('mods/LDCore-MapArt/preview.flag')?.trim()==='enabled'
 if(typeof mc!=='undefined'&&previewOn){
  for(const event of ['onLeft','onPlayerDie','onChangeDim'])mc.listen(event,p=>{try{releasePreview(p)}catch{logger.warn('preview cleanup failed')}})
- for(const event of ['onDropItem','onUseItemOn','onUseItem','onOpenContainer'])mc.listen(event,p=>{if(previews.has(p.realName))return false})
+ for(const event of ['onDropItem','onUseItemOn','onUseItem','onOpenContainer'])mc.listen(event,p=>{if(previews.has(ldPlayerName(p)))return false})
 }
