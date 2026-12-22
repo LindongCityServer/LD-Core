@@ -1,6 +1,8 @@
 # 智慧临东 · LD Core
 
-![临东 Lindong](textures/homeBanner.png)
+<p align="center">
+  <img src="docs/smart-lindong.jpg" alt="智慧临东" width="200" height="200">
+</p>
 
 智慧临东是临东 Minecraft 基岩版服务器的公共服务面板。玩家在聊天栏输入 **`/智慧临东`** 或 **`/ldcore`** 即可打开主菜单。只想看公告时，输入 **`/公告`** 或 **`/sa`**。
 
