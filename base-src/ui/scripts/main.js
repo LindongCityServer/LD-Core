@@ -1,5 +1,5 @@
 import {world,system,ScriptEventSource} from '@minecraft/server';
-import {CustomForm,ObservableString,ObservableBoolean,ObservableNumber} from '@minecraft/server-ui';
+import {uiManager,CustomForm,ObservableString,ObservableBoolean,ObservableNumber} from '@minecraft/server-ui';
 const clean=s=>String(s??'').trim().toLowerCase().slice(0,100);
 function open(player,works,creative){
  const input=new ObservableString('',{clientWritable:true});
@@ -77,16 +77,18 @@ function trackDialog(p,f){
  const name=p.name;
  if(!ldDialogs.has(name))ldDialogs.set(name,new Set());
  const forms=ldDialogs.get(name);forms.add(f);
- const release=()=>{forms.delete(f);if(!forms.size)ldDialogs.delete(name)};
+ const release=()=>{forms.delete(f);if(!forms.size&&ldDialogs.get(name)===forms)ldDialogs.delete(name)};
  try{return f.show().then(release,e=>{release();if(p.isValid&&!String(e).includes('PlayerLeftError'))console.warn('[LDUI] '+String(e))})}
  catch(e){release();throw e}
 }
 system.afterEvents.scriptEventReceive.subscribe(ev=>{
  if(ev.id!=='ldui:drain'||ev.sourceType!==ScriptEventSource.Server)return;
  const name='ldbuild_we';resetSmart(name);
- tpClose(name);
- for(const f of ldDialogs.get(name)||[])try{f.close()}catch{}
- console.log('[LDUI] worker dialogs closed')
+ const worker=world.getAllPlayers().find(p=>p.name===name)
+ if(worker?.isValid&&typeof uiManager!=='undefined')uiManager.closeAllForms(worker)
+ const remaining=Number(opened.has(name))+Number(tpActive.has(name))+Number(pending.has(name))+(ldDialogs.get(name)?.size||0)
+ if(remaining)throw Error('LDUI drain failed remaining='+remaining)
+ console.log('[LDUI] worker dialogs closed remaining='+remaining)
 });
 const tpParts=new Map(),tpActive=new Map();
 function tpClose(name){
@@ -122,7 +124,7 @@ async function tpOpen({id,name,f}){
     form.label(lines.slice(0,3).join('\n'));form.divider()
     form.label(lines.slice(3).join('\n'))
    }else if(f.smart==='poi'){
-    form.header(lines.shift());form.spacer();form.label(lines.join('\n'))
+    form.label(lines.shift());form.divider();for(const line of lines)form.label(line);form.spacer()
    }else form.label(safe(f.content))
    if(f.smart!=='poi')form.divider()
   }
@@ -142,7 +144,7 @@ async function tpOpen({id,name,f}){
   }else if(!tpButtons(form,f,finish,p,s)){
    const count=Math.ceil(f.buttons.length/limit);
    if(count>1)form.label('第 '+(page+1)+' / '+count+' 页');
-   f.buttons.slice(page*limit,(page+1)*limit).forEach((s,i)=>form.button(s,()=>finish(page*limit+i)));
+   f.buttons.slice(page*limit,(page+1)*limit).forEach((s,i)=>{if(i)form.spacer();form.button(s,()=>finish(page*limit+i))});
    if(page>0)form.button('上一页',()=>finish(null,-1));
    if(page+1<count)form.button('下一页',()=>finish(null,1))
   }

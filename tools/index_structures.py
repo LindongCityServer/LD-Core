@@ -26,8 +26,59 @@ def entries(s):
   yield key,s[i:i+size]
   i+=size
 
+def logs(path):
+ part=bytearray()
+ with path.open('rb') as f:
+  while blockdata:=f.read(32768):
+   i=0
+   while i+7<=len(blockdata):
+    _,n,t=struct.unpack_from('<IHB',blockdata,i);i+=7
+    if not t:break
+    assert t in (1,2,3,4) and i+n<=len(blockdata)
+    if t in (1,2):part.clear()
+    part.extend(blockdata[i:i+n]);i+=n
+    if t in (1,4):yield bytes(part)
+def field(s,i):
+ n,i=var(s,i)
+ return s[i:i+n],i+n
+active=set()
+lognum=prev=0
+for s in logs(root/(root/'CURRENT').read_text().strip()):
+ i=0
+ while i<len(s):
+  t,i=var(s,i)
+  if t==1:_,i=field(s,i);continue
+  v,i=var(s,i)
+  if t==2:lognum=v
+  elif t==9:prev=v
+  elif t==5:_,i=field(s,i)
+  elif t==6:num,i=var(s,i);active.discard(num)
+  elif t==7:
+   num,i=var(s,i);active.add(num)
+   _,i=var(s,i);_,i=field(s,i);_,i=field(s,i)
+  elif t not in (3,4):raise ValueError(t)
+tables=[root/f'{n:06}.ldb' for n in sorted(active)]
+wal={}
+for path in root.glob('*.log'):
+ if int(path.stem)<lognum and int(path.stem)!=prev:continue
+ for batch in logs(path):
+  seq,count=struct.unpack_from('<QI',batch);i=12
+  for j in range(count):
+   t=batch[i];i+=1
+   key,i=field(batch,i)
+   val=b''
+   if t:val,i=field(batch,i)
+   if key.startswith((b'structuretemplate_',b'map_')):
+    tag=((seq+j)<<8)|t
+    if tag>wal.get(key,(-1,))[0]:wal[key]=(tag,val)
+  assert i==len(batch)
+print('tables',len(tables),'wal keys',len(wal),flush=True)
+
 found={};values={}
-for file in root.glob('*.ldb'):
+for key,(tag,val) in wal.items():
+ if key.startswith(b'structuretemplate_'):
+  name=key.decode();found[name]=(tag,len(val),'wal');values[name]=val
+for file in tables:
  try:
   with file.open('rb') as f:
    f.seek(-48,2);foot=f.read()
@@ -35,7 +86,7 @@ for file in root.glob('*.ldb'):
    for k,v in entries(block(f,foot[n:])):
     if k[:-8]<b'struct':continue
     for key,val in entries(block(f,v)):
-     if not key.startswith(b'struct'):continue
+     if not key.startswith(b'structuretemplate_'):continue
      seq=int.from_bytes(key[-8:],'little')
      name=key[:-8].decode('utf8','replace')
      if seq>found.get(name,(-1,))[0]:found[name]=(seq,len(val),file.name);values[name]=val
@@ -43,6 +94,7 @@ for file in root.glob('*.ldb'):
  except Exception as e:raise RuntimeError(file) from e
 live={k:v for k,v in found.items() if v[1]}
 
+print(collections.Counter(k[18:].split(':')[0] for k in live))
 import amulet_nbt as nb
 def unpack(key):return nb.load(values[key],compressed=False,little_endian=True,string_decoder=nb.utf8_escape_decoder).compound
 
@@ -74,8 +126,18 @@ print('dimensions',max(r[0] for r in records.values()),max(r[1] for r in records
 if not records:raise ValueError('No planar map structures')
 values.clear()
 needed={a[0] for w in records.values() for a in w[3] if a}
-tiles={}
-for file in root.glob('*.ldb'):
+tiles={};versions={}
+def update(key,tag,val):
+ i=key[4:].decode('ascii','ignore')
+ if i not in needed or tag<=versions.get(i,-1):return
+ versions[i]=tag
+ tiles.pop(i,None)
+ if not val:return
+ colors=nb.load(val,compressed=False,little_endian=True).compound.get('colors')
+ if colors is not None and len(colors)==65536:tiles[i]=colors.np_array.tobytes()
+for key,(tag,val) in wal.items():
+ if key.startswith(b'map_'):update(key,tag,val)
+for file in tables:
  with file.open('rb') as f:
   f.seek(-48,2);foot=f.read()
   _,n=var(foot,0);_,n=var(foot,n)
@@ -83,12 +145,7 @@ for file in root.glob('*.ldb'):
    if k[:-8]<b'map_':continue
    for key,val in entries(block(f,v)):
     if not key.startswith(b'map_'):continue
-    i=key[4:-8].decode('ascii','ignore')
-    if i not in needed:continue
-    start=val.find(b'\x07\x06\x00colors\x00\x00\x01\x00')
-    if start<0:continue
-    raw=val[start+13:start+13+65536]
-    if hashlib.sha256(raw).hexdigest()==idx[i]:tiles[i]=raw
+    update(key[:-8],int.from_bytes(key[-8:],'little'),val)
    if k[:-8]>=b'map\x60':break
 print('verified pixel tiles',len(tiles),len(needed),flush=True)
 

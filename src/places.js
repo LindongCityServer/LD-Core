@@ -8,7 +8,6 @@ function smartPlaces(p,view){
   let result
   try{result=JSON.parse(File.readFrom(file))}catch{return null}
   if(!Array.isArray(result?.data)||!Number.isFinite(result.at))return null
-  result.live=!File.exists(file+'.stale')&&Date.now()-result.at<360000
   return result
  }
  const data=cached('places'),transit=cached('lines')
@@ -44,12 +43,13 @@ function smartPlaces(p,view){
   const send=(title,body)=>menu(pl,'route',body,labels,(q,i)=>{if(Number.isInteger(i))actions[i]?.(q)},{title})
   const back=q=>m.line?results(q,lastQuery,lastPage):detail(q,m,false)
   if(!routes.length){
-   add('返回',back)
+   add('返回',q=>results(q,lastQuery,lastPage))
+   if(m.point)add(C.jumpVia,q=>detail(q,m,false))
    add('查找线路',q=>show(q,'traffic'))
    return send('途经线路',m.dest+'\n'+(!transit?'公交数据暂不可用。':'没有匹配到同名站点。'))
   }
   if(!selected&&routes.length>1){
-   for(const l of routes.slice(page*5,page*5+5))add(l.name,q=>route(q,m,l))
+   for(const l of routes.slice(page*5,page*5+5))add(l.name+'　'+l.stations[0]+' 至 '+l.stations.slice(-1)[0],q=>route(q,m,l))
    if(page)add('上一页',q=>route(q,m,null,false,page-1))
    if((page+1)*5<routes.length)add('下一页',q=>route(q,m,null,false,page+1))
    add(C.back,back)
@@ -74,19 +74,16 @@ function smartPlaces(p,view){
   const rule=cfg.landings?.[m.id]
   if(!Config.Warp.Enable)return {reason:'公共传送已关闭。'}
   if(!m.point)return {reason:'该地点没有可用坐标。'}
-  if(!data?.live||Date.now()-data.at>360000)return {reason:'地点数据已过期，请稍后再试。'}
   if(!rule&&!m.world&&cfg.allowCityFlight===true){
    const [x,z]=m.point.map(Math.round)
    if(![x,z].every(Number.isSafeInteger)||Math.max(Math.abs(x),Math.abs(z))>29999984)return {reason:'目的地超出世界范围。'}
    const d=Math.round(Math.hypot(pl.pos.x-x,pl.pos.z-z))
-   if(d<=8)return {reason:C.nearbyHere}
+   if(d<=8&&pl.gameMode!==1)return {reason:C.nearbyHere}
    const read=y=>{try{return mc.getBlock(x,y,z,0)?.type}catch{return null}}
    const air=y=>read(y)==='minecraft:air'
    const target=(y,city)=>({x,y,z,city,fee:Config.Warp.GoWarp,coord:(city?C.sky:C.ground)+'　'+[x,y,z].join(', '),info:'相距约 '+d+' 格　'+(Config.Warp.GoWarp===0?'免费':Money_Mod.getEconomyStr(pl,Config.Warp.GoWarp))})
    if(cfg.allowCityFlight&&Config.Warp.GoWarp===0&&pl.isOP()&&pl.gameMode===1&&!ground){
-    for(let y=Math.min(300,Math.max(128,Math.floor(pl.pos.y/16)*16+32));y<=316;y+=4){
-     if(!read(y)||air(y)&&air(y+1))return target(y,true)
-    }
+    return {...target(322,true),coord:'目标上空　'+x+' '+z}
    }
    if(!read(80))return {reason:'目的地区块未加载。'}
    for(let y=180;y>=42;y--){
@@ -99,7 +96,7 @@ function smartPlaces(p,view){
   }
 
 
-  if(!data?.live||Date.now()-data.at>360000||!Config.Warp.Enable||!m.point||!rule||
+  if(!Config.Warp.Enable||!m.point||!rule||
    !m.world||rule.world!==(m.world||'')||rule.dimid!==0||!Number.isSafeInteger(rule.y))return {reason:C.poiNo}
   const [x,z]=m.point.map(Math.round)
   if(x!==rule.x||z!==rule.z||Math.abs(x)>29999984||Math.abs(z)>29999984)return {reason:C.poiNo}
@@ -117,7 +114,7 @@ function smartPlaces(p,view){
  }
  function detail(pl,m,ground){
   const r=resolve(pl,m,ground),pos=pl.blockPos
-  const body=[T('placeTitle',m),m.address?.trim()&&T('poiAddress',m),m.description?.trim()&&T('poiDescription',m),m.point&&(m.approx?'参考位置　':'目的地　')+m.point.map(Math.round).join(', '),'当前位置　'+[pos.x,pos.y,pos.z].join(', '),r.info,r.reason||r.coord].filter(Boolean).join('\n')
+  const body=[T('placeTitle',m),m.address?.trim()&&T('poiAddress',m),m.description?.trim()&&T('poiDescription',m),!r.coord&&m.point&&(m.approx?'参考位置　':'目的地　')+m.point.map(Math.round).join(', '),'当前　'+[pos.x,pos.y,pos.z].join(' '),r.info,r.reason||r.coord].filter(Boolean).join('\n')
   const items=[C.back,C.poiRoute]
   if(!r.reason)items.push(C.placeJump)
   if(r.sky)items.push(ground?C.poiSky:C.poiGround)
@@ -130,15 +127,15 @@ function smartPlaces(p,view){
     if(!yes)return detail(u,m,ground)
     if(JSON.stringify(JSON.parse(File.readFrom(base+'settings.json')))!==JSON.stringify(cfg))return u.tell(C.poiNo)
     const now=cached('places'),fresh=now?.data.find(v=>v.id===m.id)
-    if(!now?.live||!fresh||fresh.dest!==m.dest||JSON.stringify(fresh.point)!==JSON.stringify(m.point))return u.tell(C.poiNo)
+    if(!fresh||fresh.dest!==m.dest||JSON.stringify(fresh.point)!==JSON.stringify(m.point))return u.tell('地点已变更，请重新搜索。')
     const again=resolve(u,fresh,ground)
     if(again.coord!==r.coord||again.fee!==r.fee)return u.tell(C.poiNo)
     if(again.city){
-     if(!u.runcmd('tp @s '+[again.x,again.y,again.z].join(' ')+' true'))u.tell('目的地有障碍或区块尚未加载，未传送。')
-     return
+     return flyToPlace(u,fresh,again)
     }
     WarpCore.GoWarp(u,new IntPos(r.x,r.y,r.z,0))
    }
+   if(r.city)return execute(q,true)
    if((db.get('PlayerSeting')[ldPlayerName(q)]||Config.PlayerSeting).SecondaryConfirmation)
     tpModal(q,C.poiConfirm,T('poiAsk',{dest:m.dest,coord:r.coord,cost:r.fee===0?C.cost:r.info}),C.confirm,C.cancel,execute)
    else execute(q,true)
@@ -147,13 +144,15 @@ function smartPlaces(p,view){
  // Each packet carries only one result page. Search text never becomes a command.
  function results(pl,q='',page=0){
   lastPage=page;lastQuery=q
-  const terms=q.trim().toLowerCase().split(/\s+/)
-  const found=all.filter(m=>terms.every(t=>[m.dest,m.category,m.address,...(m.aliases||[]),...(m.line?.stations||[])].join(' ').toLowerCase().includes(t)))
+  const fold=v=>v.normalize('NFKC').toLowerCase().replace(/[·•・]/g,'').replace(/(\d+)\s+(路|号线)/g,'$1$2')
+  const terms=fold(q.trim()).split(/\s+/)
+  const found=all.filter(m=>terms.every(t=>fold([m.dest,m.category,m.address,...(m.aliases||[]),...(m.line?.stations||[])].join(' ')).includes(t)))
+  if(q.trim())found.sort((a,b)=>Number(fold(b.dest)===fold(q.trim()))-Number(fold(a.dest)===fold(q.trim())))
   const pages=Math.max(1,Math.ceil(found.length/3)),slice=found.slice(page*3,page*3+3)
-  const f=new TpDialog('custom');f.smart=view;f.page=page;f.pages=pages
+  const f=new TpDialog('custom');f.total=found.length;f.smart=view;f.page=page;f.pages=pages
   f.addInput(view==='traffic'?'线路或站名':view==='lookup'?C.findCity:view==='navTo'?C.toCity:'地点名称或类别','',q)
   f.addInput('index','','')
-  f.matches=slice.map(m=>m.dest)
+  f.matches=slice.map((m,i)=>m.line?m.dest+'　'+(m.line.stations[0]||'')+' 至 '+(m.line.stations.slice(-1)[0]||'')+(transit.data.filter(l=>l.name===m.dest).length>1?'（'+(transit.data.filter(l=>l.name===m.dest).indexOf(m.line)+1)+'）':''):m.dest)
   tpSend(pl,f,(u,v)=>{
    if(!v)return
    const [text,action]=v
@@ -164,7 +163,7 @@ function smartPlaces(p,view){
    if(!/^[012]$/.test(action)||!slice[+action])return
    const m=slice[+action]
    if(m.news)return u.runcmd('ldcore detail_'+m.news)
-   if(m.line||view==='navTo')return route(u,m)
+   if(m.line||view==='navTo'&&m.point)return route(u,m)
    detail(u,m,false)
   })
  }
@@ -179,3 +178,54 @@ mc.listen('onServerStarted',()=>{
  })
  cmd.setup()
 })
+
+const flights=new Map()
+let flightId=0
+function flyToPlace(u,place,{x,z}){
+ const id=u.uniqueId
+ flights.get(id)?.()
+ const token='ldyct'+Date.now()+'x'+(++flightId)
+ const xyz=[x,70,z].join(' ')
+ const ticket=!mc.getBlock(x,80,z,0)&&mc.runcmdEx('tickingarea add '+xyz+' '+xyz+' '+token+' true')?.success
+ const start=u.blockPos
+ let tries=0,staged=false
+ function release(){
+  if(flights.get(id)!==release)return
+  flights.delete(id)
+  if(ticket)mc.runcmdEx('tickingarea remove '+token)
+ }
+ flights.set(id,release)
+ function land(){
+  if(flights.get(id)!==release)return
+  try{
+   if(!u.pos||u.pos.dimid!==0||u.gameMode!==1)return release()
+   if(!staged&&Math.hypot(u.pos.x-start.x,u.pos.z-start.z)>12)return release()
+   if(staged&&Math.hypot(u.pos.x-x,u.pos.z-z)>8)return release()
+   let top
+   for(let y=319;y>=-64;y--){
+    const type=mc.getBlock(x,y,z,0)?.type
+    if(!type)break
+    if(type!=='minecraft:air'){top=y;break}
+    if(y===-64)top=null
+   }
+   if(top===undefined&&++tries<60){
+    if(!ticket&&!staged)staged=u.teleport(x+.5,322,z+.5,0)
+    return setTimeout(land,150)
+   }
+   if(top==null){
+    if(staged)u.teleport(start)
+    release()
+    return u.tell(top===null?'目标下方为空，未传送。':'区块未加载，请重试。')
+   }
+   if(!u.teleport(x+.5,top+5,z+.5,0)){
+    release()
+    return u.tell('落点不可用，请重试。')
+   }
+   logger.info('[YCT] arrival '+place.dest+' '+JSON.stringify([u.blockPos.x,u.blockPos.y,u.blockPos.z])+' top='+top)
+   u.tell('已到达「'+place.dest+'」上空')
+   setTimeout(release,2000)
+  }catch(e){release();logger.warn('[YCT] travel '+String(e))}
+ }
+ land()
+}
+mc.listen('onLeft',p=>flights.get(p.uniqueId)?.())

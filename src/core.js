@@ -17,7 +17,8 @@ function smartUser(p){
  let s=smartSessions.get(key)
  const x=String(p.xuid||'')
  if(!s||s.x!==x){
-  const file=/^[1-9]\d{5,19}$/.test(x)?'mods/LDCore/state/'+x+'.json':null
+  const local=Array.from(key).map(c=>c.codePointAt(0).toString(16)).join('-')
+  const file=/^[1-9]\d{5,19}$/.test(x)?'mods/LDCore/state/'+x+'.json':!x?'mods/LDCore/state/offline-'+local+'.json':null
   s={x,file,data:file?readSmart(file,{}):{},last:0}
   smartSessions.set(key,s)
  }
@@ -53,7 +54,11 @@ function articlePages(body){
   if(/^#{1,6}\s/.test(row)&&page.trim())flush()
   let pending=Array.from(row)
   while(pending.length){
-   const size=Math.min(118,pending.length)
+   let size=Math.min(118,pending.length)
+   if(pending.length>size){
+    const last=pending.slice(0,size).join('').match(/^.*[。！？；.!?]\s*/u)
+    if(last)size=Array.from(last[0]).length
+   }
    if(count+size>118)flush()
    const piece=pending.splice(0,size).join('')
    page+=piece;count+=size

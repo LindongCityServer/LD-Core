@@ -52,13 +52,17 @@ function preview(p,w){
  const key=ldPlayerName(p)
  if(previews.has(key)||!p.getHand().isNull())throw Error('请先空出主手。')
  const id=String(Date.now()*1000+Math.floor(Math.random()*1000))
- const packet=make(Number(id),palette(File.readFrom('mods/LDCore-MapArt/previews/'+w.id+'.pal')))
+ const pixels=palette(File.readFrom('mods/LDCore-MapArt/previews/'+w.id+'.pal'))
+ const packet=make(Number(id),pixels)
  const item=mc.newItem(NBT.parseSNBT('{Count:1b,Damage:6s,Name:"minecraft:filled_map",tag:{map_uuid:'+id+'L},WasPickedUp:0b}'))
  if(!item||mapUUID(item)!==id||!p.getHand().isNull())throw Error('无法预览。')
  previews.set(key,id)
  try{
   p.getHand().set(item);p.refreshItems()
   if(mapUUID(p.getHand())!==id||!p.sendPacket(packet))throw Error('无法预览。')
+  for(const delay of [350,1200,3000])setTimeout(()=>{
+   if(previews.get(key)===id&&mapUUID(p.getHand())===id)p.sendPacket(make(Number(id),pixels))
+  },delay)
   setTimeout(()=>{
    if(previews.get(key)!==id)return
    const user=mc.getOnlinePlayers().find(t=>ldPlayerName(t)===key)

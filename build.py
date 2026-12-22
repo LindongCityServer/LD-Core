@@ -140,7 +140,7 @@ for img in sorted(P('textures').glob('*.png')):
  put(rp/'textures/smart'/img.name,img.read_bytes())
  assets.append(img.stem)
 if sum(i.stat().st_size for i in written if i.suffix=='.png')>150*1024:raise ValueError('UI size budget exceeded')
-put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}-rc.2",packId="{pack}";\n')
+put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}-fix18",packId="{pack}";\n')
 print('Built',len(words),'strings',len(assets),'textures')
 
 for i in sorted(P('examples').rglob('*.json')):put(out/i,read(i))
@@ -150,7 +150,7 @@ extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
-name='LD-Core-'+version+'-rc.2'+('-local-tp' if args.tp else '')+'.zip'
+name='LD-Core-'+version+'-local-fix18'+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
   info=zipfile.ZipInfo(p.relative_to(out).as_posix())

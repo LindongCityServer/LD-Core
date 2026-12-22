@@ -12,13 +12,49 @@ function session(p){
  if(!s){s={p,id:p.id,name:p.name,stack:[],wallet:{card:false,points:10,ledger:[]},claimed:new Set(),seq:0};sessionsUI.set(p.id,s)}
  return s
 }
-function releaseSmart(name){
+// Native show() may finish much later than close(). Keep only the ticket in its
+// continuation, never the form, its buttons, the player or the navigation stack.
+let ticketSerial=0
+function detachSmart(slot){
+ if(opened.get(slot.ticket.name)!==slot)return
+ opened.delete(slot.ticket.name)
+ if(slot.timer!==undefined)system.clearRun(slot.timer)
+ slot.timer=undefined
+}
+function releaseSmart(name,reason='replace'){
  const slot=opened.get(name)
- if(slot){opened.delete(name);try{slot.form.close()}catch{}}
+ if(!slot)return
+ detachSmart(slot)
+ try{
+  slot.form.close()
+  slot.ticket.closed=reason
+ }catch(e){
+  console.warn('[LDUI] close failed '+slot.ticket.id+' '+e.name)
+ }
+}
+function watchSmart(ticket,promise){
+ function settle(error){
+  const slot=opened.get(ticket.name)
+  const current=slot?.ticket===ticket
+  if(current){
+   detachSmart(slot)
+   slot.session.stack=[]
+  }
+  if(!error)return
+  if(!current&&ticket.closed&&error.name==='PlayerLeftError'){
+   console.warn('[LDUI] native PlayerLeftError after close id='+ticket.id+' reason='+ticket.closed)
+   return
+  }
+  console.warn('[LDUI] show rejected '+error.name+' id='+ticket.id)
+  if(current&&slot.session.p.isValid)slot.session.p.sendMessage(C.savingError)
+ }
+ promise.then(()=>settle(),settle)
 }
 function resetSmart(name,leaving=false){
- releaseSmart(name);tpClose(name);pending.delete(name)
- for(const f of ldDialogs.get(name)||[])try{f.close()}catch{}
+ releaseSmart(name,leaving?'leave':'reset');tpClose(name);pending.delete(name)
+ const obsolete=ldDialogs.get(name)
+ ldDialogs.delete(name)
+ for(const f of obsolete||[])try{f.close()}catch(e){console.warn('[LDUI] notice close failed '+e.name)}
  for(const s of sessionsUI.values())if(s.name===name){
   s.stack=[];s.seq++
   if(leaving)sessionsUI.delete(s.id)
@@ -39,7 +75,7 @@ function button(label,onClick,icon,disabled=false){
 }
 function rowUI(form,...buttons){
  if(form.multiButtonRow&&buttons.length>1&&buttons.every(v=>typeof v.label!=='string'||v.label.length<=(buttons.length===2?4:3)))form.multiButtonRow(buttons)
- else for(const b of buttons)form.button(b.label,b.onClick,b.options)
+ else buttons.forEach((b,i)=>{if(i)form.spacer();form.button(b.label,b.onClick,b.options)})
 }
 function drawImage(form,key,width=1,onClick){
  if(!form.image||!assets.includes(key))return
@@ -52,16 +88,15 @@ function renderSmart(s){
  if(!a||!p.isValid||sessionsUI.get(p.id)!==s)return
  releaseSmart(name)
  const form=new CustomForm(p,a.title??C[a.k]??C.main)
- const slot={form,seq:++s.seq},seq=s.seq
+ const slot={form,session:s,ticket:{name,id:++ticketSerial,closed:null},seq:++s.seq},seq=s.seq
  opened.set(name,slot)
  function once(fn){return ()=>{
   if(opened.get(name)!==slot||!p.isValid)return
-  opened.delete(name)
-  try{form.close()}catch{}
+  releaseSmart(name,'action')
   system.runTimeout(()=>{if(p.isValid&&s.seq===seq&&sessionsUI.get(p.id)===s)fn()},3)
  }}
  let afterText=false
- const text=x=>{form.label(x);afterText=true},line=()=>{form.divider();afterText=false},row=(...b)=>{if(afterText)form.spacer();afterText=false;rowUI(form,...b)}
+ const text=x=>{form.label(x);afterText=true},line=()=>{form.divider();afterText=false},row=(...b)=>{if(afterText)form.spacer();afterText=true;rowUI(form,...b)}
  const b=(key,fn,icon,disabled=false)=>button(C[key]??key,once(fn),icon,disabled)
  const go=(key,data)=>push(s,key,data),again=()=>renderSmart(s)
  const back=()=>{s.stack.pop();if(!s.stack.length)root(s,'main');else again()}
@@ -72,15 +107,14 @@ function renderSmart(s){
   const builder=pagesUI.get(a.k)
   if(!builder)throw Error('page')
   builder(api)
-  const done=()=>{if(opened.get(name)===slot){opened.delete(name);s.stack=[]}}
-  form.show().then(()=>{done()},e=>{console.warn('[LDUI] show rejected '+e.name);done();if(p.isValid)p.sendMessage(C.savingError)})
-  system.runTimeout(()=>{if(opened.get(name)===slot){releaseSmart(name);s.stack=[]}},6000)
+  watchSmart(slot.ticket,form.show())
+  slot.timer=system.runTimeout(()=>{if(opened.get(name)===slot){releaseSmart(name,'timeout');s.stack=[]}},6000)
  }catch(e){releaseSmart(name);console.warn('[Smart] render '+a.k+' '+e.name);p.sendMessage(C.savingError)}
 }
 const shortcuts={news:'ldcore news',profile:'ldcore profile',art:'mapart',noticePrefs:'ldcore noticePrefs',tpPrefs:'tps gui setting',placeSearch:'ldplace placeSearch',traffic:'ldplace traffic',lookup:'ldplace lookup',navTo:'ldplace navTo'}
 for(const [k,groups] of Object.entries({
  main:[['yct','passHub'],['tp','art'],['profile'],['coreSettings']],
- yct:[['news'],['traffic'],['navTo'],['lookup']],
+ yct:[['news'],['placeSearch'],['traffic'],['navTo'],['lookup']],
  coreSettings:[['noticePrefs','tpPrefs'],['about']]
 })){
  registerPage(k,({form,b,row,go,ret,run,s})=>{
@@ -175,11 +209,12 @@ registerPage('walls',({form,a,go,row,ret,text,once,run})=>{
   const hex=value.split('').map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')||'0'
   run('mapart walls p'+(value===a.q?page:0)+'_'+hex)
  }
- form.button(C.find,once(()=>query(0)))
+ form.spacer();form.button(C.find,once(()=>query(0)))
  form.divider()
  form.label(a.total?'共 '+a.total+' 组　'+T('count',{page:a.page+1,pages:a.pages}):C.empty)
  form.spacer()
  for(const m of a.works){
+  form.spacer()
   const size=m.cols+'×'+m.rows
   const label=m.name+'　'+size
   const long=Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0)>27
@@ -203,20 +238,20 @@ registerPage('art',api=>{
 })
 registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
  const m=a.m
- if(m.structure){form.header(safe(m.name));form.spacer();text(safe(m.structure))}
+ if(m.structure){text(safe(m.name));form.spacer();text(safe(m.structure));form.divider()}
  text(T('artSize',{...m,total:m.total??m.cols*m.rows}))
- if(m.fileDate){
-  text('原图修改日期　'+m.fileDate)
-  text('文件创建日期　'+m.fileCreated)
+ if(m.fileDate||m.fileCreated){
+  if(m.fileDate)text('原图修改日期　'+m.fileDate)
+  if(m.fileCreated)text('文件创建日期　'+m.fileCreated)
  }else if(!m.structure)text(C.artDate+'　'+(m.date||C.unknown))
  if(Number.isInteger(m.x))text('主世界　X '+m.x+'　Y '+m.y+'　Z '+m.z)
- const img='map_'+m.id
+ const img=m.staticImage===false?'':'map_'+m.id
  if(assets.includes(img))drawImage(form,img,1,once(()=>go('preview',{title:m.name,img})))
- else if(m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('手持预览（需空手）',()=>{
+ if(a.creative&&m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('手持预览（需空手）',()=>{
   if(!command(p,'mapart preview '+m.id)){a.msg='请空出主手，并使用创造模式。';again()}
   else system.runTimeout(()=>{if(p.isValid&&s.stack.at(-1)===a&&!opened.has(p.name)&&!tpActive.has(p.name))again()},175)
  },null,!a.creative))
- else text(C.previewMissing)
+ else if(!assets.includes(img))text(m.structure?'存档缺少部分地图像素，无法拼出完整预览。':C.previewMissing)
  if(m.width&&m.height)text(T('artPixels',m))
  if(!a.creative)text(C.artNote)
  if(a.msg)text(a.msg)
@@ -226,15 +261,23 @@ registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
   else {a.msg=C.claimError;again()}
  },null,!a.creative||!m.ready))
  function move(d){
+  const list=s.stack[s.stack.length-2],idx=a.order.indexOf(m)+d
+  if(list?.k==='walls'&&list.pages>1&&(idx<0||idx>=a.order.length)){
+   const page=(list.page+list.pages+d)%list.pages
+   const hex=list.q.split('').map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')||'0'
+   s.turn=d
+   if(!command(p,'mapart walls p'+page+'_'+hex)){s.turn=0;again()}
+   return
+  }
   a.m=a.order[(a.order.indexOf(m)+a.order.length+d)%a.order.length]
   a.title=a.m.structure?'地图画详情':a.m.name;a.msg='';again()
  }
- if(a.order.length>1)row(b('newer',()=>move(-1)),ret,b('older',()=>move(1)))
+ if(a.order.length>1||s.stack[s.stack.length-2]?.total>1)row(b('newer',()=>move(-1)),ret,b('older',()=>move(1)))
  else row(ret)
 })
 registerPage('preview',({form,a,row,ret})=>{drawImage(form,a.img);row(ret)})
 registerPage('block',({a,row,b,ret,text,go})=>{
- text(C.claimed);text(T('artCode',{structure:a.m.structure||'ldcore:mapart_'+a.m.id}));text(a.m.structure?'放置刚领取的结构方块，核对加载名称和方向后再加载。':C.blockHelp)
+ if(!a.m.structure)text(C.claimed);text(T('artCode',{structure:a.m.structure||'ldcore:mapart_'+a.m.id}));text(a.m.structure?'放置刚领取的结构方块，核对加载名称和方向后再加载。':C.blockHelp)
  row(ret,b('assist',()=>go('assist',{m:a.m})))
 })
 export function layout(m,rot,base){
@@ -263,12 +306,12 @@ for(const key of ['assist','placeGuide','originTitle'])registerPage(key,({a,p,fo
  if(key==='placeGuide'){
   text(l.face);text(T('artCode',{structure:m.structure||'ldcore:mapart_'+m.id}))
   text(T('wallGuide',m)+' '+T('loadGuide',{angle:rot*90}))
-  text(T('baseCoord',{xyz:base.join(', ')}));text(T('rangeArt',l.art));text(T('rangeWall',l.wall))
+  text(T('baseCoord',{xyz:base.join(', ')}));text('画面范围\n'+l.art.xyz+'\n至 '+l.art.end);text('墙面范围\n'+l.wall.xyz+'\n至 '+l.wall.end)
   text(C.noteGuide+' '+C.warnGuide);row(ret);return
  }
  text(l.face+'　·　'+m.cols+' × '+m.rows+' 格')
  drawImage(form,'plan_'+m.cols+'_'+l.dir)
- text(T('baseCoord',{xyz:base.join(', ')})+'　·　'+T('pointInfo',{side:l.dir<2?C.sideR:C.sideL}))
+ text(T('baseCoord',{xyz:base.join(', ')}));text(T('pointInfo',{side:l.dir<2?C.sideR:C.sideL}))
  const turn=n=>{ctx.rot=(rot+n+4)%4;again()}
  row(b('turnLeft',()=>turn(-1)),b('setOrigin',()=>go('originTitle',{parent:ctx})),b('turnRight',()=>turn(1)))
  row(ret,b('placeGuide',()=>go('placeGuide',{parent:ctx})))
@@ -293,7 +336,7 @@ for(const k of ['news','history','noticePrefs'])registerPage(k,api=>{
   row(ret,muteButton(api,m));return
  }else{
   api.form.header(C.latest);if(m.title.length>10)text(safe(m.title));row(button(T(m.read?'current':'unread',{headline:m.title.length>10?'阅读全文':safe(m.title)}),api.once(()=>articleLink(run,m)),'news'))
-  line();row(b('history',()=>run('ldcore history')))
+  line();row(b('history',()=>run('ldcore history')),b('local',()=>run('sa classic')))
  }
  row(ret,b('refresh',refresh))
 })
@@ -314,8 +357,8 @@ registerPage('detail',api=>{
  line()
  if(!a.body)text('雨城通未提供本条正文。')
  else for(const part of safe(a.body).split(/\r?\n/)){
-  const heading=part.match(/^#{1,6}\s+(.+)$/)
-  if(heading)api.form.header(heading[1])
+  const heading=part.match(/^\s{0,3}#{1,6}\s+(.+)$/)
+  if(heading){api.form.spacer();if(heading[1].length>12)text(heading[1]);else api.form.header(heading[1]);api.form.spacer()}
   else if(part.trim())text(part)
   else api.form.spacer()
  }
@@ -332,7 +375,13 @@ registerPage('detail',api=>{
 })
 function openSmart(p,kind,data){
  const s=session(p),top=s.stack.at(-1)
- if(kind==='walls'){if(top?.k==='walls')s.stack.pop();else if(top?.k!=='main')s.stack=[];return push(s,'walls',{...data,title:'地图画检索'})}
+ if(kind==='walls'&&s.turn&&top?.k==='work'){
+  const d=s.turn;s.turn=0;s.stack.splice(-2)
+  s.stack.push({k:'walls',...data,title:'地图画检索'})
+  if(!data.works.length)return renderSmart(s)
+  return push(s,'work',{m:data.works.at(d>0?0:-1),title:'地图画详情',order:data.works,creative:data.creative})
+ }
+ if(kind==='walls'){s.turn=0;if(top?.k==='walls')s.stack.pop();else if(top?.k!=='main')s.stack=[];return push(s,'walls',{...data,title:'地图画检索'})}
  if(kind==='main')return root(s,'main')
  if(kind==='wallet')return root(s,'cardDetail')
  if(kind==='yct')return root(s,'yct')
@@ -395,3 +444,19 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
   if(p?.isValid)openDeferred(p,data.kind,data.data)
  }catch{console.warn('[Smart] invalid payload')}
 })
+
+// StructureManager enumerates saved IDs, but does not expose the map pixel buffers.
+if(typeof system.runInterval==='function'){
+ let previous=''
+ const inspectGallery=()=>{
+  try{
+   const ids=world.structureManager.getWorldStructureIds().filter(id=>id.includes(':')&&!id.startsWith('minecraft:')).sort()
+   let hash=0
+   for(const name of ids)for(let i=0;i<name.length;i++)hash=(Math.imul(hash,31)+name.charCodeAt(i))|0
+   const stamp=ids.length+'_'+(hash>>>0)
+   if(stamp!==previous){console.warn('[GalleryIndex] '+stamp);previous=stamp}
+  }catch(e){console.warn('[GalleryIndex] unavailable '+e.name)}
+ }
+ system.runTimeout(inspectGallery,160)
+ system.runInterval(inspectGallery,1200)
+}

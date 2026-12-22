@@ -141,8 +141,9 @@ function extraTests(){
  blocked=true;confirm(pl,true);assert.equal(denied,1);assert.equal(jumps,0)
  blocked=false;tp.smartPlaces(pl,'placeSearch');reply(pl,['','0']);reply(pl,2);confirm(pl,true);assert.equal(jumps,1)
  pl.isFlying=false;tp.smartPlaces(pl,'placeSearch');reply(pl,['','0']);assert(!f.content.includes('104'))
- record.at=0;tp.smartPlaces(pl,'placeSearch');reply(pl,['','0']);assert.equal(f.buttons.length,2)
- console.log('PASS address, sky, ground, obstruction recheck, stale refusal')
+ record.at=0;pl.isFlying=true;tp.smartPlaces(pl,'placeSearch');reply(pl,['','0']);assert.equal(f.buttons.length,4);reply(pl,2);confirm(pl,true);assert.equal(jumps,2)
+ tp.smartPlaces(pl,'placeSearch');reply(pl,['','0']);reply(pl,2);record.data[0].point=[7,8];confirm(pl,true);assert.equal(jumps,2);assert.equal(denied,2)
+ console.log('PASS address, sky, ground, obstruction recheck, cached travel and changed coordinate refusal')
 }
 async function moreUI(){
  const root=(k,data={})=>ui.root(ui.session(p),k,data)
@@ -194,10 +195,41 @@ async function moreUI(){
  }
  console.log('PASS 11 TpSystem form variants, close and null callback')
 }
+async function testDelayedClose(){
+ const old=Form.prototype.show,close=Form.prototype.close,set=ui.system.runTimeout,clear=ui.system.clearRun
+ const warnings=[],timers=new Set(),replies=[],errors=[]
+ const ghost=player('delayed')
+ ghost.sendMessage=m=>errors.push(m)
+ ui.console={...console,warn:s=>warnings.push(s)}
+ ui.system.runTimeout=(fn,t)=>{if(t===6000){timers.add(fn);return fn}return set(fn,t)}
+ ui.system.clearRun=id=>assert(timers.delete(id))
+ Form.prototype.show=function(){shown.set(this.p,this);return new Promise((_,fail)=>replies.push(fail))}
+ Form.prototype.close=function(){shown.delete(this.p)}
+ try{
+  show('main',{},ghost);const stale=shown.get(ghost).buttons[0]
+  ui.resetSmart(ghost.name)
+  assert.equal(timers.size,0)
+  show('main',{},ghost);const active=shown.get(ghost)
+  stale.onClick();flush()
+  replies.shift()({name:'PlayerLeftError'});await Promise.resolve()
+  assert.equal(errors.length,0);assert.equal(shown.get(ghost),active)
+  assert.equal(timers.size,1);assert.match(warnings[0],/PlayerLeftError after close/)
+  replies.shift()({name:'FormVisibilityError'});await Promise.resolve()
+  assert.equal(errors.length,1);assert.equal(timers.size,0)
+  assert.match(warnings[1],/show rejected FormVisibilityError/)
+  show('main',{},ghost);replies.shift()({name:'PlayerLeftError'});await Promise.resolve()
+  assert.match(warnings[2],/show rejected PlayerLeftError/)
+  assert.equal(timers.size,0)
+  console.log('PASS delayed close, stale buttons, timer disposal, active errors preserved',warnings)
+ }finally{
+  Form.prototype.show=old;Form.prototype.close=close;ui.console=console
+  ui.system.runTimeout=set;ui.system.clearRun=clear
+ }
+}
 async function tests(){
  extraTests()
 
- await dataTests();testUI();await moreUI()
+ await dataTests();testUI();await moreUI();await testDelayedClose()
  const tp=ui.tpOpen({id:'d1',name:p.name,f:{title:'菜单',content:'',kind:'simple',smart:'tp',commands:['tps gui home','tps gui warp'],buttons:['家园传送','公共传送'],fields:[]}})
  click('warp',true);await tp;flush();assert.equal(commands.pop(),'tps reply d1_0031')
  const modal=ui.tpOpen({id:'d2',name:p.name,f:{title:'确认',content:'test',kind:'modal',buttons:['确认','取消'],fields:[]}})

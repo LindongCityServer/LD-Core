@@ -14,7 +14,7 @@ function request(key){
     try{resolve(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))))}catch{reject(Error('invalid'))}
    })
   })
-  const timer=setTimeout(()=>req.destroy(Error('timeout')),12000)
+  const timer=setTimeout(()=>req.destroy(Error('timeout')),60000)
   req.on('close',()=>clearTimeout(timer)).on('error',reject)
  })
 }
@@ -23,14 +23,50 @@ function anchor(g){
  const good=a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)
  const box=b=>b&&[(b.minX+b.maxX)/2,(b.minZ+b.maxZ)/2]
  const a=g?.coordinates
+ const area=r=>r?(r.maxX-r.minX)*(r.maxZ-r.minZ):0
+ function middle(points,line){
+  const ps=(points||[]).filter(good)
+  if(!ps.length)return null
+  const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
+  if(!line){
+   const mean=[0,1].map(i=>ps.reduce((n,p)=>n+p[i],0)/ps.length)
+   return ps.sort((p,q)=>distance(p,mean)-distance(q,mean))[0]
+  }
+  let d=ps.slice(1).reduce((n,p,i)=>n+distance(p,ps[i]),0)/2
+  for(let i=1;i<ps.length;i++){
+   const p=ps[i-1],q=ps[i],n=distance(p,q)
+   if(n&&d<=n)return p.map((x,k)=>x+(q[k]-x)*d/n)
+   d-=n
+  }
+  return ps[0]
+ }
+ function interior(rings){
+  const outer=rings?.[0]?.filter(good)
+  if(!outer?.length)return null
+  const ys=outer.map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys)
+  let best=null,width=0
+  for(const f of [.5,.25,.75,.125,.875]){
+   const y=lo+(hi-lo)*f,xs=[]
+   for(const ring of rings)for(let i=0;i<ring.length;i++){
+    const [x,z]=ring[i],[u,w]=ring[(i+1)%ring.length]
+    if((z>y)!==(w>y))xs.push(x+(u-x)*(y-z)/(w-z))
+   }
+   xs.sort((a,b)=>a-b)
+   for(let i=1;i<xs.length;i+=2)if(xs[i]-xs[i-1]>width){
+    width=xs[i]-xs[i-1];best=[(xs[i]+xs[i-1])/2,y]
+   }
+  }
+  return best
+ }
  let v
  switch(g?.type){
  case 'Point':v=a;break
  case 'Rectangle':v=box(g.bounds);break
- case 'MultiRectangle':v=box(g.rectangles?.[0]);break
- case 'LineString':case 'MultiPoint':v=a?.[0];break
- case 'Polygon':v=a?.[0]?.[0];break
- case 'MultiPolygon':v=a?.[0]?.[0]?.[0];break
+ case 'MultiRectangle':v=box(g.rectangles?.slice().sort((p,q)=>area(q)-area(p))[0]);break
+ case 'LineString':v=middle(a,true);break
+ case 'MultiPoint':v=middle(a,false);break
+ case 'Polygon':v=interior(a);break
+ case 'MultiPolygon':v=a?.map(interior).find(good);break
  }
  return good(v)?v:null
 }
@@ -65,10 +101,21 @@ function service(dir,get=request,delay=()=>new Promise(r=>setTimeout(r,750))){
   const file=dir+'/'+key+'.json'
   let job=(async()=>{
    try{
-    let data
+    let data,partial=false
     for(let n=0;n<2;n++){
-     try{data=normalize(key,await get(key));break}
+     try{const result=await get(key);partial=!!result.meta?.message?.includes('旧内容数据读取失败');data=normalize(key,result);break}
      catch(e){if(n||/^(401|403|404|429)$/.test(e.message))throw e;await delay()}
+    }
+    if(key!=='news'&&!data.length)throw Error('empty dataset')
+    if(key==='news'&&fs.existsSync(file)){
+     // The legacy archive can be temporarily unavailable even with HTTP 200.
+     // Only retain it when the upstream explicitly reports partial results.
+     if(partial){
+      const prior=JSON.parse(await fs.promises.readFile(file,'utf8'))
+      const ids=new Set(data.map(n=>n.id))
+      data.push(...prior.data.filter(n=>!ids.has(n.id)))
+      data.sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id))
+     }
     }
     await fs.promises.writeFile(file+'.tmp',JSON.stringify({at:Date.now(),data}))
     await fs.promises.rename(file+'.tmp',file)

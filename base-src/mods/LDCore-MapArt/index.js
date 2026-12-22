@@ -14,28 +14,39 @@ function createMapArt(mc, conf) {
  const dbPath='mods/LDCore-MapArt/images16.json'
  const metaPath='mods/LDCore-MapArt/dates.json'
  const dates=typeof File!=='undefined'&&File.exists?.(metaPath)?JSON.parse(File.readFrom(metaPath)):{}
- if(typeof File!=='undefined'&&File.exists?.(dbPath)){
-  for(const [id,structure,cols,rows,facing,total,hasImage] of JSON.parse(File.readFrom(dbPath))){
+ let generation=''
+ function refreshGallery(){
+  if(typeof File==='undefined'||!File.exists?.(dbPath))return
+  const stamp=dbPath+'.version'
+  const next=File.exists(stamp)?File.readFrom(stamp):'initial'
+  if(next===generation)return
+  const fresh=new Map()
+  for(const [id,structure,cols,rows,facing,total,hasImage,staticImage=true] of JSON.parse(File.readFrom(dbPath))){
    const name=structure.slice(structure.indexOf(':')+1)
-   const d=dates[structure]||{}
-   const key=[name,structure,cols+'x'+rows,d.fileCreated,d.fileDate,d.alias||''].join(' ').toLowerCase()
-   structures.set(id,{id,structure,cols,rows,facing,total,name,ready:true,public:false,preview:!!hasImage&&previewOn,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
+   const d=dates[structure]||(structure==='ldcore:mapart_btkms'?dates.btkms:null)||{}
+   const key=[name,structure,cols+'x'+rows,d.fileCreated,d.fileDate,d.alias||''].join(' ').normalize('NFKC').toLowerCase()
+   fresh.set(id,{id,structure,cols,rows,facing,total,name,staticImage,ready:true,public:false,preview:!!hasImage&&previewOn,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
   }
+  structures.clear()
+  for(const [id,w] of fresh)structures.set(id,w)
+  generation=next
   logger.info('[Gallery] saved='+structures.size)
  }
+ refreshGallery()
  function browse(p,key){
-  if(!op(p))throw Error('仅管理员可查看世界结构。')
+  refreshGallery()
+
   const match=/^p(\d{1,6})_(0|(?:[0-9a-f]{4}){1,96})$/.exec(key||'p0_0')
   if(!match)throw Error('搜索条件无效。')
   const q=match[2]==='0'?'':match[2].replace(/..../g,v=>String.fromCharCode(parseInt(v,16)))
-  const term=q.trim().toLowerCase().replace(/×/g,'x'),terms=term.split(/\s+/)
+  const term=q.trim().normalize('NFKC').toLowerCase().replace(/(\d+)\s*[×*x]\s*(\d+)/g,'$1x$2'),terms=term.split(/\s+/)
   const found=[...structures.values()].filter(w=>terms.every(t=>w.key.includes(t)))
   const rank=w=>w.name.toLowerCase()===term?0:w.name.toLowerCase().startsWith(term)?1:2
   if(term)found.sort((a,b)=>rank(a)-rank(b)||a.name.length-b.name.length)
   const pages=Math.max(1,Math.ceil(found.length/3)),page=Math.min(+match[1],pages-1)
   const works=found.slice(page*3,page*3+3).map(({key,...w})=>w)
   logger.info('[Gallery] results='+found.length+' page='+page)
-  if(!smartSend(p,'walls',{q,page,pages,total:found.length,creative:p.gameMode===1,works}))throw Error('目录发送失败。')
+  if(!smartSend(p,'walls',{q,page,pages,total:found.length,creative:op(p)&&p.gameMode===1,works}))throw Error('目录发送失败。')
   return ''
  }
  const loreOf=item=>item?.getNbt()?.toObject()?.tag?.display?.Lore||[]
@@ -61,7 +72,7 @@ function createMapArt(mc, conf) {
    }
    const entity=bl.getBlockEntity(),tag=entity.getNbt()
    tag.setString('structureName',w.structure)
-   tag.setInt('data',2)
+   tag.setInt('data',2);tag.setByte('rotation',0);tag.setByte('mirror',0)
    tag.setInt('xStructureOffset',0);tag.setInt('yStructureOffset',1);tag.setInt('zStructureOffset',0)
    tag.setInt('xStructureSize',w.facing<=3?w.cols:1)
    tag.setInt('yStructureSize',w.rows);tag.setInt('zStructureSize',w.facing<=3?1:w.cols)
@@ -70,8 +81,29 @@ function createMapArt(mc, conf) {
    const check=entity.getNbt().toObject()
    if(check.structureName!==w.structure||check.data!==2)throw Error('readback')
    pl.tell('已设置加载模式　'+w.structure)
-   logger.info('[Gallery] placed and verified '+w.id)
+   const pos=bl.pos
+   setTimeout(()=>syncPlaced(pl,pos,w.structure),100)
   }catch(e){logger.warn('[Gallery] configure '+String(e));pl.tell('请在加载模式填写 '+w.structure)}
+ }
+ function syncPlaced(player,pos,name){
+  const current=mc.getBlock(pos)
+  if(current?.type!=='minecraft:structure_block')return
+  const tag=current.getBlockEntity()?.getNbt(),data=tag?.toObject()
+  if(data?.structureName!==name||data.data!==2||current.getNbt().toObject().states.structure_block_type!=='load'){
+   logger.warn('[Gallery] delayed block readback failed')
+   return
+  }
+  try{
+   const stream=new BinaryStream()
+   if(!stream.writeBlockPos(pos)||!stream.writeCompoundTag(tag))throw Error('encode')
+   const packet=stream.createPacket(56)
+   if(!packet||!packet.getName().includes('BlockActorData')||stream.getReadPointer()!==stream.getData().byteLength)throw Error('packet '+packet?.getName())
+   if(!player.sendPacket(packet))throw Error('send')
+   logger.info('[Gallery] synchronized '+packet.getName()+' '+name+' mode='+data.data)
+  }catch(e){
+   logger.warn('[Gallery] block sync '+String(e))
+   player.refreshChunks()
+  }
  }
  if(typeof mc.listen==='function')mc.listen('afterPlaceBlock',configure)
 
@@ -120,6 +152,7 @@ function createMapArt(mc, conf) {
  }
  function run(p,action,key){
   if(!p)throw Error('仅供游戏内玩家使用。');
+  refreshGallery()
   if(action==='walls')return browse(p,key);
   if(action==='info'||action==='claim'||action==='preview'){
    const w=pool.get(clean(key))||(op(p)&&structures.get(clean(key)));
@@ -155,7 +188,7 @@ function createMapArt(mc, conf) {
   });
  }
  function ddui(p){
-  if(op(p)&&structures.size)return browse(p,'p0_0')
+  if(structures.size)return browse(p,'p0_0')
   let catalog={}
   try{catalog=JSON.parse(File.readFrom('mods/LDMapIndex/images.json'))||{}}catch{}
   const works=find(p,'all','').map(({id,name,area,tags,aliases,rows,cols,ready,createdAt,source})=>({
