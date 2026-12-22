@@ -12,6 +12,128 @@
 
 > 本版供联调。离线测试覆盖脚本、模拟表单和业务回调。尚未完成此版本的真实 BDS 冷启停服、真人客户端排版和线上接口验收。正式世界请先备份，尤其注意下文的 Beta API 和传送依赖。
 
+## 界面预览
+
+**以下均为方案 B 最新版 HTML 原型设计稿，非游戏实机截图。** 地点、新闻、卡片和地图画使用原型示例数据。实际可用功能见下方说明，控件比例与换行以游戏客户端为准。点击图片可查看大图。
+
+| 主菜单 · 设计稿 | 雨城通 · 设计稿 |
+| :---: | :---: |
+| [![主菜单（HTML 原型设计稿）](docs/previews/main.jpg)](docs/previews/main.jpg) | [![雨城通（HTML 原型设计稿）](docs/previews/yct.jpg)](docs/previews/yct.jpg) |
+
+| 传送系统 · 设计稿 | 地图画检索 · 设计稿 |
+| :---: | :---: |
+| [![传送系统（HTML 原型设计稿）](docs/previews/tp.jpg)](docs/previews/tp.jpg) | [![地图画检索（HTML 原型设计稿）](docs/previews/art.jpg)](docs/previews/art.jpg) |
+
+
+<details>
+<summary><strong>雨城通 · 新闻、公交与搜索</strong>（10 张）</summary>
+
+| 公告与新闻 · 设计稿 | 新闻正文 · 设计稿 |
+| :---: | :---: |
+| [![公告与新闻（HTML 原型设计稿）](docs/previews/news.jpg)](docs/previews/news.jpg) | [![新闻正文（HTML 原型设计稿）](docs/previews/detail.jpg)](docs/previews/detail.jpg) |
+
+| 历史新闻 · 设计稿 | 网络异常 · 设计稿 |
+| :---: | :---: |
+| [![历史新闻（HTML 原型设计稿）](docs/previews/history.jpg)](docs/previews/history.jpg) | [![网络异常（HTML 原型设计稿）](docs/previews/offline.jpg)](docs/previews/offline.jpg) |
+
+| 离线缓存 · 设计稿 | 长文分页 · 设计稿 |
+| :---: | :---: |
+| [![离线缓存（HTML 原型设计稿）](docs/previews/cacheDemo.jpg)](docs/previews/cacheDemo.jpg) | [![长文分页（HTML 原型设计稿）](docs/previews/long.jpg)](docs/previews/long.jpg) |
+
+| 公共交通 · 设计稿 | 线路示例 · 设计稿 |
+| :---: | :---: |
+| [![公共交通（HTML 原型设计稿）](docs/previews/traffic.jpg)](docs/previews/traffic.jpg) | [![线路示例（HTML 原型设计稿）](docs/previews/route.jpg)](docs/previews/route.jpg) |
+
+| 导航目的地 · 设计稿 | 综合搜索 · 设计稿 |
+| :---: | :---: |
+| [![导航目的地（HTML 原型设计稿）](docs/previews/navTo.jpg)](docs/previews/navTo.jpg) | [![综合搜索（HTML 原型设计稿）](docs/previews/lookup.jpg)](docs/previews/lookup.jpg) |
+
+</details>
+
+<details>
+<summary><strong>临东通 · 发卡与模拟支付</strong>（6 张）</summary>
+
+| 临东通 · 设计稿 | 领取卡片 · 设计稿 |
+| :---: | :---: |
+| [![临东通（HTML 原型设计稿）](docs/previews/passHub.jpg)](docs/previews/passHub.jpg) | [![领取卡片（HTML 原型设计稿）](docs/previews/issue.jpg)](docs/previews/issue.jpg) |
+
+| 卡片详情 · 设计稿 | 模拟支付 · 设计稿 |
+| :---: | :---: |
+| [![卡片详情（HTML 原型设计稿）](docs/previews/cardDetail.jpg)](docs/previews/cardDetail.jpg) | [![模拟支付（HTML 原型设计稿）](docs/previews/pay.jpg)](docs/previews/pay.jpg) |
+
+| 支付确认 · 设计稿 | 交易记录 · 设计稿 |
+| :---: | :---: |
+| [![支付确认（HTML 原型设计稿）](docs/previews/payDialog.jpg)](docs/previews/payDialog.jpg) | [![交易记录（HTML 原型设计稿）](docs/previews/ledger.jpg)](docs/previews/ledger.jpg) |
+
+</details>
+
+<details>
+<summary><strong>传送系统 · 地点、家园与玩家请求</strong>（14 张）</summary>
+
+| 地点搜索 · 设计稿 | 地点详情与上空落点 · 设计稿 |
+| :---: | :---: |
+| [![地点搜索（HTML 原型设计稿）](docs/previews/placeSearch.jpg)](docs/previews/placeSearch.jpg) | [![地点详情与上空落点（HTML 原型设计稿）](docs/previews/poi.jpg)](docs/previews/poi.jpg) |
+
+| 家园管理 · 设计稿 | 新建家 · 设计稿 |
+| :---: | :---: |
+| [![家园管理（HTML 原型设计稿）](docs/previews/home.jpg)](docs/previews/home.jpg) | [![新建家（HTML 原型设计稿）](docs/previews/new.jpg)](docs/previews/new.jpg) |
+
+| 前往家园 · 设计稿 | 编辑家园 · 设计稿 |
+| :---: | :---: |
+| [![前往家园（HTML 原型设计稿）](docs/previews/go.jpg)](docs/previews/go.jpg) | [![编辑家园（HTML 原型设计稿）](docs/previews/edit.jpg)](docs/previews/edit.jpg) |
+
+| 申请并入公共传送点 · 设计稿 | 删除确认 · 设计稿 |
+| :---: | :---: |
+| [![申请并入公共传送点（HTML 原型设计稿）](docs/previews/merge.jpg)](docs/previews/merge.jpg) | [![删除确认（HTML 原型设计稿）](docs/previews/del.jpg)](docs/previews/del.jpg) |
+
+| 返回死亡点 · 设计稿 | 随机传送 · 设计稿 |
+| :---: | :---: |
+| [![返回死亡点（HTML 原型设计稿）](docs/previews/dead.jpg)](docs/previews/dead.jpg) | [![随机传送（HTML 原型设计稿）](docs/previews/random.jpg)](docs/previews/random.jpg) |
+
+| 公共传送点 · 设计稿 | 玩家传送 · 设计稿 |
+| :---: | :---: |
+| [![公共传送点（HTML 原型设计稿）](docs/previews/warp.jpg)](docs/previews/warp.jpg) | [![玩家传送（HTML 原型设计稿）](docs/previews/tpa.jpg)](docs/previews/tpa.jpg) |
+
+| 收到传送请求 · 设计稿 | 传送偏好 · 设计稿 |
+| :---: | :---: |
+| [![收到传送请求（HTML 原型设计稿）](docs/previews/prompt.jpg)](docs/previews/prompt.jpg) | [![传送偏好（HTML 原型设计稿）](docs/previews/prefs.jpg)](docs/previews/prefs.jpg) |
+
+</details>
+
+<details>
+<summary><strong>地图画 · 预览与辅助摆放</strong>（6 张）</summary>
+
+| 作品详情 · 设计稿 | 领取结构方块 · 设计稿 |
+| :---: | :---: |
+| [![作品详情（HTML 原型设计稿）](docs/previews/work.jpg)](docs/previews/work.jpg) | [![领取结构方块（HTML 原型设计稿）](docs/previews/block.jpg)](docs/previews/block.jpg) |
+
+| 旋转与摆放 · 设计稿 | 设置原点 · 设计稿 |
+| :---: | :---: |
+| [![旋转与摆放（HTML 原型设计稿）](docs/previews/assist.jpg)](docs/previews/assist.jpg) | [![设置原点（HTML 原型设计稿）](docs/previews/originTitle.jpg)](docs/previews/originTitle.jpg) |
+
+| 摆放说明 · 设计稿 | 无搜索结果 · 设计稿 |
+| :---: | :---: |
+| [![摆放说明（HTML 原型设计稿）](docs/previews/placeGuide.jpg)](docs/previews/placeGuide.jpg) | [![无搜索结果（HTML 原型设计稿）](docs/previews/empty.jpg)](docs/previews/empty.jpg) |
+
+</details>
+
+<details>
+<summary><strong>个人中心与智慧临东设置</strong>（6 张）</summary>
+
+| 个人中心 · 设计稿 | 我的称号 · 设计稿 |
+| :---: | :---: |
+| [![个人中心（HTML 原型设计稿）](docs/previews/profile.jpg)](docs/previews/profile.jpg) | [![我的称号（HTML 原型设计稿）](docs/previews/myTitle.jpg)](docs/previews/myTitle.jpg) |
+
+| 智慧临东设置 · 设计稿 | 进服提醒 · 设计稿 |
+| :---: | :---: |
+| [![智慧临东设置（HTML 原型设计稿）](docs/previews/coreSettings.jpg)](docs/previews/coreSettings.jpg) | [![进服提醒（HTML 原型设计稿）](docs/previews/noticePrefs.jpg)](docs/previews/noticePrefs.jpg) |
+
+| 关于智慧临东 · 设计稿 | 更新日志 · 设计稿 |
+| :---: | :---: |
+| [![关于智慧临东（HTML 原型设计稿）](docs/previews/about.jpg)](docs/previews/about.jpg) | [![更新日志（HTML 原型设计稿）](docs/previews/changelog.jpg)](docs/previews/changelog.jpg) |
+
+</details>
+
 ## 玩家可以做什么
 
 | 主菜单入口 | 功能 | 本版边界 |
