@@ -1,0 +1,345 @@
+import {copy as C} from './copy.js'
+import {assets,version,packId} from './assets.js'
+const T=(k,data={})=>C[k].replace(/\{(\w+)\}/g,(_,v)=>String(data[v]??''))
+const safe=v=>String(v??'').replace(/§/g,'\\u00a7')
+const sessionsUI=new Map(),opened=new Map(),parts=new Map(),pending=new Map(),pagesUI=new Map()
+export function registerPage(key,builder){
+ if(pagesUI.has(key))throw Error('duplicate page '+key)
+ pagesUI.set(key,builder)
+}
+function session(p){
+ let s=sessionsUI.get(p.id)
+ if(!s){s={p,id:p.id,name:p.name,stack:[],wallet:{card:false,points:10,ledger:[]},claimed:new Set(),seq:0};sessionsUI.set(p.id,s)}
+ return s
+}
+function releaseSmart(name){
+ const slot=opened.get(name)
+ if(slot){opened.delete(name);try{slot.form.close()}catch{}}
+}
+function resetSmart(name,leaving=false){
+ releaseSmart(name);tpClose(name);pending.delete(name)
+ for(const f of ldDialogs.get(name)||[])try{f.close()}catch{}
+ for(const s of sessionsUI.values())if(s.name===name){
+  s.stack=[];s.seq++
+  if(leaving)sessionsUI.delete(s.id)
+ }
+ for(const [key,part] of parts)part.players.delete(name)
+}
+world.afterEvents.playerLeave.subscribe(e=>resetSmart(e.playerName,true))
+world.afterEvents.playerDimensionChange.subscribe(e=>resetSmart(e.player.name))
+world.afterEvents.entityDie.subscribe(e=>{const s=sessionsUI.get(e.deadEntity.id);if(s)resetSmart(s.name)})
+function command(p,cmd){
+ try{return p.isValid&&p.runCommand(cmd).successCount>0}catch{return false}
+}
+const imagePath=k=>'textures/smart/'+k+'.png'
+function button(label,onClick,icon,disabled=false){
+ const options={disabled}
+ if(icon&&assets.includes(icon))options.imageDetails={imagePackId:packId,imageSrc:imagePath(icon)}
+ return {label,onClick,options}
+}
+function rowUI(form,...buttons){
+ if(form.multiButtonRow&&buttons.length>1)form.multiButtonRow(buttons)
+ else for(const b of buttons)form.button(b.label,b.onClick,b.options)
+}
+function drawImage(form,key,width=1,onClick){
+ if(!form.image||!assets.includes(key))return
+ form.image(imagePath(key),packId,onClick?{width,onClick}:{width})
+}
+function root(s,k,d={}){s.stack=[];push(s,k,d)}
+function push(s,k,d={}){s.stack.push({k,...d});renderSmart(s)}
+function renderSmart(s){
+ const p=s.p,name=s.name,a=s.stack.at(-1)
+ if(!a||!p.isValid||sessionsUI.get(p.id)!==s)return
+ releaseSmart(name)
+ const form=new CustomForm(p,a.title??C[a.k]??C.main).closeButton()
+ const slot={form,seq:++s.seq},seq=s.seq
+ opened.set(name,slot)
+ function once(fn){return ()=>{
+  if(opened.get(name)!==slot||!p.isValid)return
+  opened.delete(name)
+  try{form.close()}catch{}
+  system.runTimeout(()=>{if(p.isValid&&s.seq===seq&&sessionsUI.get(p.id)===s)fn()},3)
+ }}
+ const text=x=>form.label(x),line=()=>form.divider(),row=(...b)=>rowUI(form,...b)
+ const b=(key,fn,icon,disabled=false)=>button(C[key]??key,once(fn),icon,disabled)
+ const go=(key,data)=>push(s,key,data),again=()=>renderSmart(s)
+ const back=()=>{s.stack.pop();if(!s.stack.length)root(s,'main');else again()}
+ const ret=b('back',back)
+ function run(cmd){if(!command(p,cmd)){p.sendMessage(C.savingError);again()}}
+ const api={s,p,a,form,b,go,again,back,ret,text,line,row,once,run}
+ try{
+  const builder=pagesUI.get(a.k)
+  if(!builder)throw Error('page')
+  builder(api)
+  const done=()=>{if(opened.get(name)===slot){opened.delete(name);s.stack=[]}}
+  form.show().then(done,()=>{done();if(p.isValid)p.sendMessage(C.savingError)})
+  system.runTimeout(()=>{if(opened.get(name)===slot){releaseSmart(name);s.stack=[]}},6000)
+ }catch(e){releaseSmart(name);console.warn('[Smart] render '+a.k+' '+e.name);p.sendMessage(C.savingError)}
+}
+const shortcuts={news:'ldcore news',profile:'ldcore profile',art:'mapart',noticePrefs:'ldcore noticePrefs',tpPrefs:'tps gui setting',placeSearch:'ldplace placeSearch',traffic:'ldplace traffic',lookup:'ldplace lookup',navTo:'ldplace navTo'}
+for(const [k,groups] of Object.entries({
+ main:[['yct','passHub'],['tp','art'],['profile','coreSettings']],
+ yct:[['news','traffic'],['navTo','lookup']],
+ coreSettings:[['noticePrefs','tpPrefs'],['about']]
+})){
+ registerPage(k,({form,b,row,go,ret,run,s})=>{
+  if(k==='main')drawImage(form,'homeBanner')
+  for(const keys of groups)row(...keys.map(key=>b(key,()=>{
+   if(key==='tp'){s.tpParent='main';run('tps gui');return}
+   if(key==='tpPrefs')s.tpParent='coreSettings'
+   shortcuts[key]?run(shortcuts[key]):go(key)
+  },key==='coreSettings'?'prefs':key)))
+  if(k!=='main')row(ret)
+ })
+}
+registerPage('about',({form,text,line,row,b,ret,go})=>{
+ drawImage(form,'brand',0.28)
+ form.header(T('projectVersion',{version}));line();text(C.developer);text(C.developerName)
+ row(ret,b('changelog',()=>go('changelog')))
+})
+registerPage('changelog',({form,line,text,row,ret})=>{
+ for(const key of ['planned','tested','first']){
+  if(key!=='planned')line()
+  form.header(C[key+'Title']);text(C[key+'Changes'])
+ }
+ row(ret)
+})
+for(const key of ['profile','myTitle'])registerPage(key,({s,p,a,text,row,b,ret,go,run})=>{
+ text(p.name);text(T('titleState',{role:a.role&&!a.hidden?a.role:C.hidden}))
+ row(ret,key==='profile'?b('myTitle',()=>go('myTitle',{role:a.role,hidden:a.hidden})):b(a.hidden?'wear':'removeTitle',()=>run('ldcore '+(a.hidden?'wear':'hide')),null,!a.role))
+})
+// The approved prototype uses a session-only test wallet. No external payments.
+for(const key of ['passHub','cardList','issue','pay','ledger','cardDetail','confirmWallet'])registerPage(key,({s,a,b,row,text,ret,go,again,back})=>{
+ const w=s.wallet,link=k=>b(k,()=>go(k),k)
+ if(key==='passHub'){text(C.demoPass);row(link('cardList'),link('issue'));row(link('pay'),link('ledger'));row(ret);return}
+ if(key==='issue'){text(C.ticket);text(C.demoPass);row(ret,b(w.card?'owned':'take',()=>go('confirmWallet',{title:C.issue,issue:true}),null,w.card));return}
+ if(key==='confirmWallet'){
+  text(a.issue?C.takeInfo:C.fee+'\n'+C.demoPass)
+  row(b('cancel',back),b(a.issue?'take':'confirm',()=>{
+   if(a.issue)w.card=true
+   else if(w.card&&w.points>=2){w.points-=2;w.ledger.unshift(C.receipt)}
+   s.stack.splice(-2);go(a.issue?'cardDetail':'ledger',{msg:a.issue?C.taken:C.paid})
+  }));return
+ }
+ if(a.msg)text(a.msg)
+ if(key==='ledger'){text(w.ledger.join('\n')||C.emptyLedger);if(w.card)text(T('balance',w));row(ret);return}
+ if(!w.card){text(C.need);row(ret,link('issue'));return}
+ if(key==='cardList'){row(b('ticket',()=>go('cardDetail'),'passHub'));row(ret);return}
+ if(key==='pay'){text(C.fee);text(T('balance',w));if(w.points<2)text(C.poor);row(ret,b('previewPay',()=>go('confirmWallet',{title:C.previewPay}),null,w.points<2));return}
+ text(C.ticket);text(C.ticketInfo);text(T('balance',w));text(C.tip);row(ret,link('ledger'))
+})
+function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,sort=false){
+ const input=new ObservableString(a.query||'',{clientWritable:true})
+ form.textField(C[label],input)
+ let order
+ if(sort){
+  order=new ObservableNumber(a.sort||0,{clientWritable:true})
+  form.dropdown(C.artDate,order,[C.newestSort,C.oldestSort].map((label,value)=>({label,value})))
+ }
+ const hits=new ObservableString(''),nothing=new ObservableBoolean(false)
+ const controls=[0,1,2].map(()=>({title:new ObservableString(''),visible:new ObservableBoolean(false)}))
+ let result=[]
+ form.label(hits)
+ for(const v of controls)form.button(v.title,once(()=>{if(v.item)choose(v.item,result)}),{visible:v.visible})
+ form.button(C.clear,()=>input.setData(''),{visible:nothing})
+ const prev=new ObservableBoolean(false),next=new ObservableBoolean(false)
+ const nav=(k,delta,visible)=>({label:C[k],onClick:()=>{a.page+=delta;fill()},options:{visible}})
+ row(nav('prev',-1,prev),ret,nav('next',1,next))
+ function fill(){
+  const terms=(a.query=input.getData().trim().toLowerCase()).split(/\s+/).map(x=>x.replace(/[年月./]/g,'-').replace(/日$|-$/,''))
+  result=items.filter(x=>{const v=keyOf(x).toLowerCase();return terms.every(t=>v.includes(t))})
+  if(sort){
+   a.sort=order.getData()
+   result.sort((x,y)=>!x.date?(!y.date?0:1):!y.date?-1:x.date.localeCompare(y.date)*(a.sort?1:-1))
+  }
+  const pages=Math.ceil(result.length/3);a.page=Math.max(0,Math.min(a.page||0,pages-1))
+  prev.setData(a.page>0);next.setData(a.page+1<pages);nothing.setData(!result.length)
+  hits.setData(!result.length?C[empty]:sort?T('artCount',{n:result.length}):pages>1?T('count',{page:a.page+1,pages}):'')
+  controls.forEach((v,i)=>{v.item=result[a.page*3+i];v.visible.setData(!!v.item);v.title.setData(v.item?caption(v.item):'')})
+ }
+ const update=()=>{a.page=0;fill()}
+ input.subscribe(update);if(order)order.subscribe(update);fill()
+}
+
+registerPage('art',api=>{
+ const {a,go}=api
+ listUI(api,a.works,'artHint',m=>[m.name,m.id,m.area,...m.tags,...m.aliases,m.date,m.date.replaceAll('-',''),m.cols+'x'+m.rows].join(' '),
+ m=>T('artResult',{...m,date:m.date||C.age}),(m,order)=>go('work',{title:m.name,m,order,creative:a.creative}),a.works.length?'empty':'noWorks',true)
+})
+registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
+ const m=a.m
+ text(T('artSize',{...m,total:m.cols*m.rows}))
+ text(C.artDate+'　'+(m.date||C.unknown))
+ const img='map_'+m.id
+ if(assets.includes(img))drawImage(form,img,0.72,once(()=>go('preview',{title:m.name,img})))
+ else if(m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('enlarge',()=>command(p,'mapart preview '+m.id)))
+ else text(C.previewMissing)
+ if(m.width&&m.height)text(T('artPixels',m))
+ if(!a.creative)text(C.artNote)
+ if(a.msg)text(a.msg)
+ row(b('assist',()=>go('assist',{m})),b(m.ready?'block':'artLocked',()=>{
+  if(!/^[a-z0-9_-]{1,48}$/.test(m.id)||!a.creative||!m.ready)return
+  if(command(p,'mapart claim '+m.id))go('block',{m})
+  else {a.msg=C.claimError;again()}
+ },null,!a.creative||!m.ready))
+ function move(d){
+  a.m=a.order[(a.order.indexOf(m)+a.order.length+d)%a.order.length]
+  a.title=a.m.name;a.msg='';again()
+ }
+ if(a.order.length>1)row(b('newer',()=>move(-1)),ret,b('older',()=>move(1)))
+ else row(ret)
+})
+registerPage('preview',({form,a,row,ret})=>{drawImage(form,a.img);row(ret)})
+registerPage('block',({a,row,b,ret,text,go})=>{
+ text(C.claimed);text(T('artCode',{structure:'ldcore:mapart_'+a.m.id}));text(C.blockHelp)
+ row(ret,b('assist',()=>go('assist',{m:a.m})))
+})
+export function layout(m,rot,base){
+ const [x,y,z]=base,dir=({2:0,3:2,4:3,5:1}[m.facing]+rot)%4
+ if(!Number.isInteger(dir))return null
+ const [nx,nz]=[[0,-1],[1,0],[0,1],[-1,0]][dir]
+ const dx=Math.abs(nz)*(m.cols-1),dz=Math.abs(nx)*(m.cols-1)
+ const range=(a,b)=>({xyz:[a,y+1,b].join(', '),end:[a+dx,y+m.rows,b+dz].join(', ')})
+ return {dir,face:T('face',{dir:C[['north','east','south','west'][dir]],angle:90*rot}),art:range(x,z),wall:range(x-nx,z-nz)}
+}
+for(const key of ['assist','placeGuide','originTitle'])registerPage(key,({a,p,form,go,b,ret,row,back,again,text,once})=>{
+ const ctx=key==='assist'?a:a.parent,m=ctx.m
+ if(!ctx.base){const {x,y,z}=p.location;ctx.base=[x,y,z].map(Math.floor)}
+ const base=ctx.base,rot=ctx.rot||0,l=layout(m,rot,base)
+ if(!l){text(C.later);row(ret);return}
+ if(key==='originTitle'){
+  text(C.coordInfo)
+  const v=base.map((n,i)=>{const t=new ObservableString(String(n),{clientWritable:true});form.textField('XYZ'[i],t);return t})
+  const err=new ObservableString(''),apiBack=once(back);text(err)
+  row(b('cancel',back),{label:C.coordSave,onClick:()=>{
+   const coords=v.map(x=>x.getData().trim())
+   if(!coords.every(x=>/^[+-]?\d{1,8}$/.test(x)&&Math.abs(+x)<30000000)||+coords[1]<-64||+coords[1]+m.rows>319)return err.setData(C.coordError)
+   ctx.base=coords.map(Number);apiBack()
+  }});return
+ }
+ if(key==='placeGuide'){
+  text(l.face);text(T('artCode',{structure:'ldcore:mapart_'+m.id}))
+  text(T('wallGuide',m)+' '+T('loadGuide',{angle:rot*90}))
+  text(T('baseCoord',{xyz:base.join(', ')}));text(T('rangeArt',l.art));text(T('rangeWall',l.wall))
+  text(C.noteGuide+' '+C.warnGuide);row(ret);return
+ }
+ text(l.face+'　·　'+m.cols+' × '+m.rows+' 格')
+ drawImage(form,'plan_'+m.cols+'_'+l.dir)
+ text(T('baseCoord',{xyz:base.join(', ')})+'　·　'+T('pointInfo',{side:l.dir<2?C.sideR:C.sideL}))
+ const turn=n=>{ctx.rot=(rot+n+4)%4;again()}
+ row(b('turnLeft',()=>turn(-1)),b('setOrigin',()=>go('originTitle',{parent:ctx})),b('turnRight',()=>turn(1)))
+ row(ret,b('placeGuide',()=>go('placeGuide',{parent:ctx})))
+})
+function articleLink(run,m){run('ldcore detail_'+m.token)}
+for(const k of ['news','history','noticePrefs'])registerPage(k,api=>{
+ const {a,row,b,ret,text,line,run,p,s}=api,m=a.items[0]
+ function refresh(){
+  command(p,'ldcore refresh')
+  const id=s.seq
+  system.runTimeout(()=>{if(p.isValid&&s.seq===id)command(p,'ldcore news')},65)
+ }
+ if(a.msg)text(a.msg)
+ if(!a.available){text(C.reason);row(ret,b('local',()=>run('sa')),b('retry',refresh));return}
+ if(a.stale)text(T('cache',{sync:new Date(a.at).toISOString().slice(11,16)+' UTC'}))
+ if(k==='history'){
+  listUI(api,a.items,'searchNews',x=>x.title,x=>safe(x.title),x=>articleLink(run,x),'noResults');return
+ }
+ if(!m)text(C.emptyNews)
+ else if(k==='noticePrefs'){
+  text(safe(m.title));text(m.muted?C.prefsOff:C.prefsOn)
+  row(ret,muteButton(api,m));return
+ }else{
+  text(C.latest);row(button(T(m.read?'current':'unread',{headline:safe(m.title)}),api.once(()=>articleLink(run,m)),'news'))
+  line();row(b('history',()=>run('ldcore history')))
+ }
+ row(ret,b('refresh',refresh))
+})
+function muteButton({b,p,again,a,s},m){
+ return b(m.muted?'unmute':'mute',()=>{
+  if(command(p,'ldcore '+(m.muted?'unmute':'mute')+'_'+m.token)){
+   m.muted=!m.muted;a.msg=''
+   for(const page of s.stack)for(const x of page.items||[])if(x.token===m.token)x.muted=m.muted
+  }
+  else a.msg=C.savingError
+  again()
+ })
+}
+registerPage('detail',api=>{
+ const {p,a,row,b,text,line,run,back,s}=api
+ text(a.date)
+ if(a.stale)text(T('cache',{sync:new Date(a.at).toISOString().slice(11,16)+' UTC'}))
+ line();text(safe(a.body))
+ const turn=n=>run('ldcore detail_'+a.token+'_'+(a.page+n))
+ if(a.pages>1){
+  text(T('count',{page:a.page+1,pages:a.pages}))
+  row(b('prev',()=>turn(-1),null,!a.page),b('next',()=>turn(1),null,a.page+1===a.pages))
+ }
+ line()
+ if(a.msg)text(a.msg)
+ const list=b(a.join?'news':'list',()=>s.stack.length>1?back():run('ldcore news'))
+ if(a.latest)row(list,muteButton(api,a));else row(list)
+})
+function openSmart(p,kind,data){
+ const s=session(p),top=s.stack.at(-1)
+ if(kind==='main')return root(s,'main')
+ if(kind==='wallet')return root(s,'cardDetail')
+ if(kind==='yct')return root(s,'yct')
+ if(kind==='art'){data.title=C.artTitle;if(s.stack.at(-1)?.k!=='main')s.stack=[];return push(s,'art',data)}
+ if(kind==='profile'){
+  if(top?.k==='myTitle')s.stack.pop()
+  if(s.stack.at(-1)?.k==='profile')s.stack.pop()
+  push(s,'profile',{role:data.title,hidden:data.hidden});return
+ }
+ if(kind==='join'||kind==='detail'){
+  if(kind==='join')s.stack=[]
+  if(top?.k==='detail'&&top.token===data.token){data.join=top.join;s.stack.pop()}
+  data.join=kind==='join'||data.join
+  for(const page of s.stack)for(const m of page.items||[])if(m.token===data.token)m.read=true
+  push(s,'detail',{...data,title:safe(data.title)})
+  const slot=opened.get(p.name)
+  system.runTimeout(()=>{if(slot&&opened.get(p.name)===slot)command(p,'ldcore read_'+data.token+'_'+data.page)},3)
+  return
+ }
+ if(['news','noticePrefs','history'].includes(kind)){
+  if(top?.k===kind)s.stack.pop()
+  if(!data.available)data.title=C.offline
+  push(s,kind,data)
+ }
+}
+function openDeferred(p,kind,data,delay=5){
+ const name=p.name
+ const token={}
+ if(kind==='join')pending.set(name,token)
+ const expires=Date.now()+300000
+ const attempt=()=>{
+  if(!p.isValid)return
+  if(kind==='join'){
+   if(pending.get(name)!==token)return
+   if(Date.now()>expires){pending.delete(name);return}
+   if(opened.has(name)||tpActive.has(name)||ldDialogs.get(name)?.size){system.runTimeout(attempt,20);return}
+   pending.delete(name)
+  }
+  openSmart(p,kind,data)
+ }
+ system.runTimeout(attempt,delay)
+}
+system.afterEvents.scriptEventReceive.subscribe(ev=>{
+ if(ev.id!=='ldcore:view'||ev.sourceType!==ScriptEventSource.Server)return
+ const [id,x,y,part]=ev.message.split(':'),i=Number(x),n=Number(y)
+ if(!/^[a-z0-9]+$/.test(id)||!Number.isInteger(n)||n<1||n>256||!Number.isInteger(i)||i<0||i>=n||!part||part.length>1040)return
+ let group=parts.get(id)
+ if(!group){
+  if(parts.size>=64)return
+  group={n,q:new Map(),players:new Map(world.getAllPlayers().map(p=>[p.name,p]))}
+  parts.set(id,group);system.runTimeout(()=>parts.delete(id),200)
+ }
+ if(n!==group.n||group.q.has(i))return
+ group.q.set(i,part)
+ if(group.q.size!==n)return
+ parts.delete(id)
+ try{
+  const data=JSON.parse(decodeURIComponent(Array.from({length:n},(_,i)=>group.q.get(i)).join('')))
+  const p=group.players.get(data.name)
+  if(p?.isValid)openDeferred(p,data.kind,data.data)
+ }catch{console.warn('[Smart] invalid payload')}
+})

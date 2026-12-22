@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "frequency": 5000,
+  "motd": [
+    {
+      "type": "static",
+      "contents": "智慧临东"
+    }
+  ]
+}

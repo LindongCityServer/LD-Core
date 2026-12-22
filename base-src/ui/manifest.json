@@ -1,0 +1,41 @@
+{
+ "format_version": 2,
+ "header": {
+  "name": "\u4e34\u4e1c\u5730\u56fe\u753b DDUI",
+  "description": "\u8054\u8bd5\u68c0\u7d22\u754c\u9762",
+  "uuid": "05355b19-e5b3-4368-91fa-984d348f9341",
+  "version": [
+   0,
+   2,
+   0
+  ],
+  "min_engine_version": [
+   1,
+   26,
+   60
+  ]
+ },
+ "modules": [
+  {
+   "type": "script",
+   "language": "javascript",
+   "entry": "scripts/main.js",
+   "uuid": "80e9d9fd-1fa5-4c45-bfa1-94e1a727807a",
+   "version": [
+    0,
+    2,
+    0
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "module_name": "@minecraft/server",
+   "version": "2.0.0"
+  },
+  {
+   "module_name": "@minecraft/server-ui",
+   "version": "2.1.0"
+  }
+ ]
+}

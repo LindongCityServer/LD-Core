@@ -1,0 +1,11 @@
+/dist/
+/evidence/
+*.zip
+*.sha256
+*.pal
+__pycache__/
+*.log
+.env*
+/node_modules/
+/local/
+*.bak

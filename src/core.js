@@ -1,0 +1,123 @@
+
+// Smart Lindong. All file paths, actions and event identifiers are server-owned.
+const smartDir='mods/LDPublicData/',readSmart=(path,def)=>{try{return JSON.parse(File.readFrom(path))??def}catch{return def}}
+const smartConfig=readSmart(smartDir+'settings.json',{}),smartSessions=new Map(),smartCache={}
+const publicOn=smartConfig.enabled===true
+function smartStore(key){
+ if(!publicOn)return null
+ const file=smartDir+key+'.json',c=smartCache[key]
+ if(c&&Date.now()-c.checked<2000)return c.value
+ const stale=File.exists(file+'.stale')?File.readFrom(file+'.stale'):''
+ const obj=stale==='denied'?null:readSmart(file,null)
+ const value=obj&&Array.isArray(obj.data)?{...obj,stale:!!stale||Date.now()-obj.at>360000}:null
+ smartCache[key]={checked:Date.now(),value}
+ return value
+}
+function smartUser(p){
+ const key=p.realName
+ let s=smartSessions.get(key)
+ const x=String(p.xuid||'')
+ if(!s||s.x!==x){
+  const file=/^[1-9]\d{5,19}$/.test(x)?'mods/LDCore/state/'+x+'.json':null
+  s={x,file,data:file?readSmart(file,{}):{},last:0}
+  smartSessions.set(key,s)
+ }
+ return s
+}
+function smartSave(s,token,patch){
+ const data={...s.data,[token]:{...s.data[token],...patch}}
+ if(s.file){
+  const text=JSON.stringify(data)
+  if(!File.writeTo(s.file,text)||File.readFrom(s.file)!==text)return false
+ }
+ s.data=data;return true
+}
+function smartSend(p,kind,data){
+ const raw=encodeURIComponent(JSON.stringify({name:p.realName,kind,data})),n=Math.ceil(raw.length/1040)
+ if(n>256)return false
+ const id=Date.now().toString(36)+'x'+(++smartSeq)
+ for(let i=0;i<n;i++){
+  if(!mc.runcmdEx('scriptevent ldcore:view '+id+':'+i+':'+n+':'+raw.slice(i*1040,i*1040+1040))?.success)return false
+ }
+ return true
+}
+let smartSeq=0
+function smartNews(){
+ const t=Date.now()
+ return (smartStore('news')?.data||[]).filter(v=>v.time<=t&&(!v.expires||v.expires>t))
+}
+function smartInfo(p,kind,token='',page=0){
+ const s=smartUser(p),c=smartStore('news'),news=smartNews(),v=news.find(n=>n.token===token)||(!token&&news[0])
+ const meta=n=>({title:n.title,date:n.date,token:n.token,...s.data[n.token]})
+ if(kind==='join'){
+  if(s.pushed||p.isSimulatedPlayer()||!v||s.data[v.token]?.muted)return false
+  s.pushed=true
+ }
+ if(kind==='join'||kind==='detail'){
+  if(!v)return smartInfo(p,'news')
+  const pages=Array.from(v.body).join('').match(/(?:\r\n|[\s\S]){1,360}/gu)||['']
+  const index=Math.max(0,Math.min(pages.length-1,kind==='join'||page<0?s.data[v.token]?.page||0:page))
+  return smartSend(p,kind,{...meta(v),body:pages[index],page:index,pages:pages.length,latest:v===news[0],stale:c?.stale,at:c?.at})
+ }
+ if(kind==='news'||kind==='noticePrefs'||kind==='history'){
+  return smartSend(p,kind,{available:!!c,stale:c?.stale,at:c?.at,items:news.slice(0,kind==='history'?160:1).map(meta)})
+ }
+}
+function smartMute(p,off,token){
+ const v=smartNews().find(n=>n.token===token)||(!token&&smartNews()[0])
+ return !!v&&smartSave(smartUser(p),v.token,{muted:off})
+}
+function smartJoin(p){
+ if(!publicOn)return false
+ const state=smartUser(p)
+ let tries=0
+ function poll(){
+  if(smartSessions.get(p.realName)!==state)return
+  try{
+   if(smartNews().length){smartInfo(p,'join');return}
+   if(++tries<6)setTimeout(poll,2500)
+  }catch{}
+ }
+ setTimeout(poll,2500);return true
+}
+mc.listen('onLeft',p=>smartSessions.delete(p.realName))
+mc.listen('onServerStarted',()=>{
+ const cmd=mc.newCommand('ldcore','智慧临东',PermType.Any)
+ cmd.setAlias('智慧临东')
+ cmd.optional('action',ParamType.String);cmd.overload([]);cmd.overload(['action'])
+ cmd.setCallback((_,o,out,args)=>{
+  const p=o.player
+  if(!p)return out.error('此命令仅限玩家执行！')
+  try{
+   const a=args.action||'main'
+   if(!/^[a-zA-Z0-9_]{1,110}$/.test(a))return out.error('invalid')
+   const [kind,token,n]=a.split('_'),s=smartUser(p)
+   const ok=()=>out.success('')
+   if(kind==='main')return smartSend(p,'main',{})?ok():out.error('DDUI')
+   if(kind==='profile'||kind==='hide'||kind==='wear'){
+    const role=/^[1-9]\d{5,19}$/.test(s.x)&&readSmart('mods/LDTitle/roles.json',{})[s.x]
+    const title=role&&(!role.opOnly||p.isOP())?role.title:''
+    if(kind!=='profile'){
+     if(!title||!smartSave(s,'title',{hidden:kind==='hide'}))return out.error('未保存，请稍后重试。')
+     p.rename(kind==='hide'?p.realName:'['+title+'] '+p.realName)
+    }
+    return smartSend(p,'profile',{title,hidden:!!s.data.title?.hidden})?ok():out.error('DDUI')
+   }
+   if(kind==='refresh'){
+    if(publicOn&&!File.exists(smartDir+'refresh'))File.writeTo(smartDir+'refresh','1')
+    return ok()
+   }
+   if(['mute','unmute'].includes(kind))return smartMute(p,kind==='mute',token)?ok():out.error('未保存，请稍后重试。')
+   if(kind==='read'){
+    if(!smartNews().some(v=>v.token===token)||!/^\d{1,6}$/.test(n))return out.error('expired')
+    return smartSave(s,token,{read:true,page:+n})?ok():out.error('未保存，请稍后重试。')
+   }
+   if(['news','noticePrefs','detail','history'].includes(kind)){
+    if(n&&!/^\d{1,6}$/.test(n))return out.error('invalid')
+    return smartInfo(p,kind,token,n===undefined?-1:+n)?ok():out.error('DDUI')
+   }
+   return out.error('invalid')
+  }catch{return out.error('DDUI')}
+ })
+ cmd.setup()
+})

@@ -1,0 +1,151 @@
+# 智慧临东 · LD Core
+
+![临东 Lindong](textures/homeBanner.png)
+
+智慧临东是临东 Minecraft 基岩版服务器的公共服务面板。玩家在聊天栏输入 **`/智慧临东`** 或 **`/ldcore`** 即可打开主菜单。只想看公告时，输入 **`/公告`** 或 **`/sa`**。
+
+**开发者**　临东市服务器管理委员会·智慧临东
+
+**版本**　v0.3.0-rc.1 · [下载候选包与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.0-rc.1) · [MIT](LICENSE) · [第三方说明](NOTICE.md)
+
+> 本版供联调。离线测试覆盖脚本、模拟表单和业务回调。尚未完成此版本的真实 BDS 冷启停服、真人客户端排版和线上接口验收。正式世界请先备份，尤其注意下文的 Beta API 和传送依赖。
+
+## 玩家可以做什么
+
+| 主菜单入口 | 功能 | 本版边界 |
+|---|---|---|
+| 雨城通 | 最新新闻、历史检索、阅读进度、进服提醒、地点与线路查询 | 默认离线。地点和线路入口依赖传送适配，线路只展示匹配站点 |
+| 临东通 | 模拟领卡、卡包、支付确认和交易记录 | 仅本次会话有效，不连接真实发卡或支付系统 |
+| 传送系统 | 家园、公共地点、玩家请求、随机传送、死亡返回、偏好 | 需安装匹配的 TpSystem 适配版。默认免费 |
+| 地图画 | 名称和日期检索、尺寸、结构方块、四向旋转及坐标辅助 | 仅展示有权查看的作品。公开包无作品数据 |
+| 个人中心 | 查看、隐藏和佩戴已分配的称号 | 由服务器校验角色和管理员权限 |
+| 智慧临东设置 | 公告提醒、传送偏好、关于、更新日志 | 关于页显示智慧临东 LD Core 和核心版本 |
+
+## 运行环境
+
+| 组件 | 目标版本 |
+|---|---|
+| Bedrock Dedicated Server | 1.26.60.6，原联试使用 NetherNet |
+| LeviLamina | 26.60.14 |
+| Legacy Script Engine | 0.23.4，QuickJS 与 Node.js 两个运行时 |
+| 行为包脚本 | `@minecraft/server` 2.0.0、`@minecraft/server-ui` 2.4.0-beta |
+| 世界 | 需要 Beta APIs。请先在世界副本上评估实验功能影响 |
+
+界面由原生 DDUI 绘制。脚本使用多按钮行、输入框、下拉列表和资源包图片。字号、换行、控件间距与滚动区域受客户端和 GUI 缩放影响。
+
+## 安装与升级
+
+1. 下载同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.0-rc.1.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
+2. 按服务器现有流程正常停服。保存插件、配置、世界、包注册表及顺序的备份。临东联试环境沿用原有 `smoke13.py` 回收与存档流程。
+3. 将 `mods/` 中需要的模块合并到 BDS 的 `mods/`。保留已有 `LDCore/state/`、`LDTitle/roles.json`、`LDPublicData/settings.json` 和本地缓存。初装时把 `examples/` 下的文件按相对路径放进服务器根目录，只补缺失项。示例启用本地公告，欢迎与 MOTD 默认关闭。
+4. 将 `behavior_packs/LDMapArtUI` 与 `resource_packs/SmartLindong` 放入对应包目录。在世界的行为包和资源包注册表中分别登记下表条目。已有同 UUID 时更新版本，保留其他包和原顺序。旧版 LDMapArtUI 不应同时加载。
+5. 如需地点和传送功能，先按下节完成本地适配。未安装适配时，主菜单仍显示这些入口，但对应命令不可用。
+6. 启动后查看加载日志，在普通玩家账号上测试 `/ldcore`、`/sa` 和 `/mapart`。首次使用地图画时，空列表是正常结果。再用管理员账号验证权限边界。
+
+| 注册表 | pack_id | version |
+|---|---|---|
+| `world_behavior_packs.json` | `05355b19-e5b3-4368-91fa-984d348f9341` | `[0,3,0]` |
+| `world_resource_packs.json` | `ba0a4e70-df94-4557-8be4-a4c6533ce3a4` | `[0,3,0]` |
+
+本项目不修改服务端网络协议、已有地图画、建筑或资源包顺序。旧版 onJoin、Server_Announcements 和 infoMotd 与同名模块同时存在时，LDCore 会跳过冲突模块。行为记录、地图索引、LDAtlas、ldbuild、WorldEdit 和 LDWECompat 等独立组件不在本包内。
+
+## 从源码构建
+
+使用 Python 3.10+ 与 Node.js 22.18+，建议 Node.js 24。无需安装 npm 包。以下命令在仓库根目录执行。
+
+```sh
+python -B build.py
+```
+
+构建生成 `dist/`、`LD-Core-0.3.0-rc.1.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
+
+### 可选的 TpSystem 本地适配
+
+公开包不包含 PPOUI 的第三方插件主体。持有临东联试版 TpSystem 0.7.0 源码时，可针对指定基线生成含传送模块的本地包。
+
+```sh
+python -B build.py --tp "D:/local/TpSystem/index.js"
+```
+
+- 构建器校验去除 BOM、统一为 LF 后的源码 SHA-256。只接受已核对的临东基线，其他版本须先审阅差异。输入文件不会被覆盖。输出文件名带 `-local-tp`，仅供本地使用。
+- 适配包沿用原有 `config/TpSystem/` 配置、权限、GUI 和数据库。首次导入空数据库需要原插件的 `json/` 目录及 Home、Warp、Death、PlayerSeting、MergeRequest 五份 JSON。不要用空模板替换已有玩家数据。
+- `Home.GoHome`、`Warp.GoWarp`、`TPA.Player_Player`、`TPR.Money`、`Death.GoDelath` 默认均为 0。最后一个字段沿用上游拼写。免费路径跳过经济插件，临东通演示点数与传送无关。仅在开启经济功能并配置正价时收费。
+
+## 命令与权限
+
+| 命令 | 使用者 | 说明 |
+|---|---|---|
+| `/ldcore`、`/智慧临东` | 玩家 | 打开完整主面板 |
+| `/sa`、`/公告` | 玩家 | 手动查看公告 |
+| `/sa mute`、`/sa unmute` | 玩家 | 关闭或恢复本条进服提醒 |
+| `/sa classic` | 玩家 | 打开经典本地公告，供应急使用 |
+| `sa reload` | 控制台 | 重载本地公告配置 |
+| `/mapart`、`/mapart classic` | 玩家 | 打开 DDUI 或经典地图画检索 |
+| `/mapart search <关键词>`、`/mapart info <ID>` | 玩家 | 仅返回可见作品 |
+| `/mapart claim <ID>` | 创造模式管理员 | 服务端核对来源和背包后发放结构方块 |
+| `/tps gui` | 玩家 | 打开已适配的传送系统 |
+| `ldtitle get/set/op/remove <XUID> [称号]` | 控制台 | 选择其中一个操作，op 表示仅管理员可佩戴 |
+
+## 配置与数据流
+
+**公告。** 编辑 `config/LDCore/Server_Announcements.json` 的 `FORM_TITLE` 和 `CONTENT`。联网信息源关闭时使用本地公告。启用后每次真人进服只选最新有效新闻，不按分类、置顶或已读状态筛选。已静音的版本不再自动弹出，也不会改推旧文。玩家仍可手动查看。以 XUID、新闻 ID 和内容版本保存状态，正文按纯文本分页，格式控制符显示为转义文本。
+
+**雨城通。** `mods/LDPublicData/settings.json` 中 `enabled` 默认是 `false`。获得服务访问授权并核对接口后再启用和重启。Node.js 模块只读请求 `yct.shangxiaoguan.top` 的公开接口。
+
+| 路径 | 数据 |
+|---|---|
+| `/api/v1/public/operations` | 发布时间、标题和 markdown 原文，按纯文本展示 |
+| `/api/v1/public/map/markers` | 地点名称、地址、简介、世界和坐标 |
+| `/api/v1/public/transit/overview` | 线路与站点列表 |
+
+每 5 分钟刷新，超时 5 秒，最多重试一次。同一请求合并，网络异常优先读取成功缓存，鉴权拒绝时停止复用。正文不作为命令执行。桥接每片最多 1040 个 URI 编码字符，单组最多 256 片。阅读位置和免打扰状态保存在 `mods/LDCore/state/`。
+
+**地点传送。** 地图坐标用于搜索。只有管理员配置 `landings` 并完成服务端校验才开放传送。以下为虚构配置结构，不能直接作为实际落点。
+
+```json
+{
+  "enabled": false,
+  "categories": {},
+  "floorBlocks": ["minecraft:stone"],
+  "landings": {
+    "example-marker": {
+      "world": "example-world", "dimid": 0,
+      "x": 100, "y": 70, "z": 200, "skyY": 104
+    }
+  }
+}
+```
+
+地点 ID、世界及取整坐标必须与数据源匹配。仅主世界创造模式且正在飞行的玩家优先使用上空落点。地面需检查脚下方块与双格净空，执行前再次检查。缓存过期、区块未加载或目标被阻挡时禁止地点传送。
+
+**地图画。** `config/LDCore/MapArt.json` 默认无作品。导入前核对作品的 id、name、tags、rows、cols、public、ready 和来源 source。结构领取要求来源坐标、朝向、逐格地图 ID 与世界实际内容一致。DDUI 只能显示随资源包提供的缩略图。受限作品不能放进公共资源包。临时手持地图预览默认关闭，未通过真人回收测试，公开包不含预览缓存。
+
+## 开发与验证
+
+| 路径 | 作用 |
+|---|---|
+| `base-src/` | LDCore、LDTitle、地图画与旧 DDUI 的兼容基线 |
+| `src/copy.js` | 统一中文文案。构建时同步到行为包和服务端 |
+| `src/smart.js`、`src/tp-ui.js` | 页面注册、导航、会话隔离、表单与回调 |
+| `src/core.js`、`src/public-data.js` | 公告状态、消息分片和异步缓存 |
+| `src/places.js`、`src/tpa.js` | 地点校验和玩家传送请求 |
+| `src/preview.js` | 实验性手持地图预览 |
+| `textures/` | 22 张固定 PNG，合计约 115 KiB，构建上限 150 KiB |
+| `tests/` | 模拟 BDS、DDUI 和数据源的离线测试 |
+| `examples/` | 无玩家记录的首次配置 |
+
+构建完成后可单独运行 `node tests/ui.cjs` 和 `node tests/plugins.cjs`。公开构建跳过依赖第三方插件主体的集成用例。带 `--tp` 的构建会追加家园、传送、免费、收费与失败返还测试。
+
+### 本次更新
+
+- 统一主面板、设置、关于和更新日志。加入新闻分页、会话清理和地图画旋转辅助。
+- 修正家园上限多建一项、免费操作仍查询余额、玩家传送失败扣费、死亡点退款缺参及随机传送失败处理。
+- 限制固定资源体积。将受限作品、玩家数据、业务缓存与公开构建分离。
+
+### 排查与回滚
+
+- 主命令不存在时，检查 LDCore 和 QuickJS 启动日志。命令成功但界面未出现时，检查行为包 UUID、Beta APIs、脚本依赖版本及脚本报错。
+- 图标缺失时，检查客户端是否下载并应用了 SmartLindong 资源包。传送入口无响应时，检查是否安装本地适配版及其配置。
+- 回滚前正常停服，按备份恢复插件、行为包、资源包和世界注册表。单独保留最新的玩家状态与数据库，避免直接用旧文件覆盖。重启后验证原公告、传送及地图画入口。
+
+提交问题时请附版本、复现步骤和脱敏日志。请勿上传真实 XUID、玩家名单、世界存档、令牌或受限地图画。

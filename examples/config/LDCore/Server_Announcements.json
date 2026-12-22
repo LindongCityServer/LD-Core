@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "version": "2.1.0",
+  "Command": {
+    "name": "sa",
+    "alias": "公告",
+    "description": "打开公告"
+  },
+  "NO_PROMPT_SWITCH": true,
+  "LOADING_POP_UP_WINDOW": true,
+  "SWITCH_DEFAULT_STATE": false,
+  "INSPECTION_MODE": 0,
+  "FORM_TITLE": "公告",
+  "PROMPT_CONTENT": "表单已放弃",
+  "CONTENT": "欢迎来到临东。",
+  "CLOSED_PLAYERS": [],
+  "BACKUP": "",
+  "intervalMs": 0
+}
