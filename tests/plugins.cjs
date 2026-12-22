@@ -45,9 +45,36 @@ test('MapArt production module with 78 frames and classic callbacks',()=>{
  vm.runInNewContext(read('tests/mapart.cjs'),{require:k=>k==='./index.js'?require('../dist/mods/LDCore-MapArt/index.js'):require(k),console})
 })
 if(fs.existsSync('dist/mods/TpSystem/index.js')){
+ const src=read('dist/mods/TpSystem/index.js')
+ test('TpSystem uses only the native OP check',()=>{
+  assert(!/Perm\.json|PermissionGroup|Perm\.isOP|Perm\.addOP|Perm\.deOP|setEnum\("(?:op|deop)"/.test(src))
+  assert(/function SetingForm_Mgr\(pl\)\s*\{\s*if \(!pl\.isOP\(\)\)/.test(src))
+ })
+ test('City travel teleports before terrain reads and cancels stale adjustments',()=>{
+  const calls=[],timers=[]
+  let loaded=false
+  const tickets=new Set()
+  const ctx={mc:{listen(){},runcmdEx(cmd){
+   const [,action,...args]=cmd.split(' ')
+   if(action==='add')tickets.add(args.at(-2))
+   else assert(tickets.delete(args[0]))
+   return {success:true}
+  },getBlock(x,y,z){calls.push('read');if(loaded)return {type:y>100?'minecraft:air':'minecraft:stone'}}},logger:{info(){},warn:assert.fail},setTimeout:f=>timers.push(f)}
+  vm.runInNewContext(read('src/places.js'),ctx)
+  const p={uniqueId:'1',gameMode:1,tell(){},teleport(x,y,z,dimid){calls.push([x,y,z]);this.blockPos=this.pos={x,y,z,dimid};return true}}
+  const go=x=>ctx.flyToPlace(p,{dest:'test'},{x,z:5})
+  go(9);assert.deepEqual(calls,[[9.5,322,5.5]]);assert.equal(tickets.size,0)
+  timers.shift()();assert.equal(calls[1],'read')
+  assert.equal(tickets.size,1);go(20);assert.equal(tickets.size,0);loaded=true;while(timers.length)timers.shift()()
+  assert.deepEqual(calls.filter(Array.isArray).slice(1),[[20.5,322,5.5],[20.5,105,5.5]])
+  go(30);p.pos.x+=10;timers.shift()();assert.equal(calls.at(-1)[1],322)
+  loaded=false;go(40);while(timers.length)timers.shift()()
+  assert.deepEqual(calls.filter(Array.isArray).at(-1),[40.5,322,5.5]);assert.equal(tickets.size,0)
+  go(50);timers.shift()();loaded=true;while(timers.length)timers.shift()()
+  assert.equal(tickets.size,0);assert.deepEqual(calls.filter(Array.isArray).at(-1),[50.5,105,5.5])
+ })
 function tp(real=false){
  const e=env(),p=e.player('one'),q=e.player('two')
- const src=read('dist/mods/TpSystem/index.js')
  const code=src.replace(/  init\(\);\s*\}\)\(\);\s*$/,'  globalThis.runtime={Config,HomeCore,HomeForm,Main,MainUI:__init.MainUI,WarpCore,WarpForm,Money_Mod,DeathCore,TPRForm,PlayerSetingForm,smartTpa,tpRequests,tpDialogs,tpReply,RegEvent,MergeRequest_Core};})();')
  assert.notEqual(code,src);e.eval(code)
  const t=e.ctx.runtime

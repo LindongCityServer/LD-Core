@@ -82,7 +82,7 @@ function smartPlaces(p,view){
    const read=y=>{try{return mc.getBlock(x,y,z,0)?.type}catch{return null}}
    const air=y=>read(y)==='minecraft:air'
    const target=(y,city)=>({x,y,z,city,fee:Config.Warp.GoWarp,coord:(city?C.sky:C.ground)+'　'+[x,y,z].join(', '),info:'相距约 '+d+' 格　'+(Config.Warp.GoWarp===0?'免费':Money_Mod.getEconomyStr(pl,Config.Warp.GoWarp))})
-   if(cfg.allowCityFlight&&Config.Warp.GoWarp===0&&pl.isOP()&&pl.gameMode===1&&!ground){
+   if(cfg.allowCityFlight&&Config.Warp.GoWarp===0&&pl.gameMode===1&&!ground){
     return {...target(322,true),coord:'目标上空　'+x+' '+z}
    }
    if(!read(80))return {reason:'目的地区块未加载。'}
@@ -184,23 +184,23 @@ let flightId=0
 function flyToPlace(u,place,{x,z}){
  const id=u.uniqueId
  flights.get(id)?.()
+ const started=Date.now()
+ if(!u.teleport(x+.5,322,z+.5,0))return u.tell('传送失败，请重试。')
+ const pos=u.blockPos
+ logger.info('[YCT] sky '+place.dest+' '+JSON.stringify([pos.x,pos.y,pos.z])+' ms='+(Date.now()-started))
  const token='ldyct'+Date.now()+'x'+(++flightId)
- const xyz=[x,70,z].join(' ')
- const ticket=!mc.getBlock(x,80,z,0)&&mc.runcmdEx('tickingarea add '+xyz+' '+xyz+' '+token+' true')?.success
- const start=u.blockPos
- let tries=0,staged=false
+ let tries=0,ticket=false
  function release(){
   if(flights.get(id)!==release)return
   flights.delete(id)
-  if(ticket)mc.runcmdEx('tickingarea remove '+token)
+  if(ticket)mc.runcmdEx("tickingarea remove "+token)
  }
  flights.set(id,release)
  function land(){
   if(flights.get(id)!==release)return
   try{
    if(!u.pos||u.pos.dimid!==0||u.gameMode!==1)return release()
-   if(!staged&&Math.hypot(u.pos.x-start.x,u.pos.z-start.z)>12)return release()
-   if(staged&&Math.hypot(u.pos.x-x,u.pos.z-z)>8)return release()
+   if(Math.hypot(u.pos.x-x-.5,u.pos.z-z-.5)>2||u.pos.y>325)return release()
    let top
    for(let y=319;y>=-64;y--){
     const type=mc.getBlock(x,y,z,0)?.type
@@ -209,23 +209,19 @@ function flyToPlace(u,place,{x,z}){
     if(y===-64)top=null
    }
    if(top===undefined&&++tries<60){
-    if(!ticket&&!staged)staged=u.teleport(x+.5,322,z+.5,0)
+    if(tries===1){
+     const xyz=[x,70,z].join(' ')
+     ticket=mc.runcmdEx('tickingarea add '+xyz+' '+xyz+' '+token+' true')?.success
+    }
     return setTimeout(land,150)
    }
-   if(top==null){
-    if(staged)u.teleport(start)
-    release()
-    return u.tell(top===null?'目标下方为空，未传送。':'区块未加载，请重试。')
-   }
-   if(!u.teleport(x+.5,top+5,z+.5,0)){
-    release()
-    return u.tell('落点不可用，请重试。')
-   }
+   setTimeout(release,2000)
+   if(top==null)return u.tell(top===null?'已到目标上空，下方为空。':'已传送，地形仍在加载。')
+   if(!u.teleport(x+.5,top+5,z+.5,0))return u.tell('已传送，未能调整高度。')
    logger.info('[YCT] arrival '+place.dest+' '+JSON.stringify([u.blockPos.x,u.blockPos.y,u.blockPos.z])+' top='+top)
    u.tell('已到达「'+place.dest+'」上空')
-   setTimeout(release,2000)
   }catch(e){release();logger.warn('[YCT] travel '+String(e))}
  }
- land()
+ setTimeout(land,150)
 }
 mc.listen('onLeft',p=>flights.get(p.uniqueId)?.())

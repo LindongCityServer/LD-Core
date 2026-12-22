@@ -57,6 +57,16 @@ if args.tp:
   raise ValueError("TpSystem source mismatch. Review the adapter before building.")
  dump(mods/'TpSystem/manifest.json',dict(name='TpSystem',entry='index.js',version='0.7.0',type='lse-quickjs',platform='server',dependencies=[dict(name='legacy-script-engine-quickjs')]))
  def adapt_tp(s):
+  # BDS owns OP membership. The legacy permission store was used only by
+  # the manager and its parallel console commands. Keep the native check.
+  start=s.index('  // tpbuild/src/PPOUI/TpSystem/lib/modules/PermissionGroup.js')
+  end=s.index('  // tpbuild/src/PPOUI/TpSystem/lib/setting/SetingForm_Mgr.js',start)
+  s=replace(s[:start]+s[end:],'if (!Perm.isOP(pl.xuid))','if (!pl.isOP())')
+  s=replace(s,'    let plxuid;\n','')
+  start=s.index('      case "op":')
+  s=s[:start]+s[s.index('      case "db":',start):]
+  start=s.index('      cmd.mandatory("name", ParamType.String);\n      cmd.setEnum("op"')
+  s=s[:start]+s[s.index('      cmd.setCallback(',start):]
   for old,new in [
  ('if (Warp) {\n      fm.setContent','if (Warp) {\n      fm.smart="warp";fm.setContent'),
  ('fm.setContent(' + chr(96)+'· 选择一个操作'+chr(96)+');\n    Array2.forEach','fm.smart="tp";fm.commands=Array2.map(i=>i.open);\n    Array2.forEach'),
