@@ -27,9 +27,9 @@ function smartPlaces(p,view){
  const labels=cfg.categories||{}
  const category=m=>labels[m.category]||m.category
  const isLine=view==='traffic'
- const places=(data?.data||[]).map(m=>({...m,category:category(m)}))
+ const places=(data?.data||[]).filter(m=>m.point||m.category!=='transit-line').map(m=>({...m,category:category(m),aliases:[...(m.aliases||[]),m.category||""]}))
  const all=isLine?transit.data.map(l=>({dest:l.name,category:C.traffic,line:l})):places
- if(view==='navTo')for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
+ if(view==='navTo'||view==='placeSearch')for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
  if(view==='lookup'){
   for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
   for(const n of cached('news')?.data||[])if(!n.expires||n.expires>Date.now())all.push({dest:n.title,category:C.news,news:n.token})
@@ -74,7 +74,7 @@ function smartPlaces(p,view){
   const rule=cfg.landings?.[m.id]
   if(!Config.Warp.Enable)return {reason:'公共传送已关闭。'}
   if(!m.point)return {reason:'该地点没有可用坐标。'}
-  if(!rule&&!m.world&&cfg.allowCityFlight===true){
+  if(!rule){
    const [x,z]=m.point.map(Math.round)
    if(![x,z].every(Number.isSafeInteger)||Math.max(Math.abs(x),Math.abs(z))>29999984)return {reason:'目的地超出世界范围。'}
    const d=Math.round(Math.hypot(pl.pos.x-x,pl.pos.z-z))
@@ -85,7 +85,7 @@ function smartPlaces(p,view){
    if(cfg.allowCityFlight&&Config.Warp.GoWarp===0&&pl.gameMode===1&&!ground){
     return {...target(322,true),coord:'目标上空　'+x+' '+z}
    }
-   if(!read(80))return {reason:'目的地区块未加载。'}
+   if(!read(80))return {...target(null,false),pending:true,coord:'主世界　'+x+' '+z+'　到达前检查地面'}
    for(let y=180;y>=42;y--){
     const type=read(y)
     if(!type||type==='minecraft:air')continue
@@ -97,7 +97,7 @@ function smartPlaces(p,view){
 
 
   if(!Config.Warp.Enable||!m.point||!rule||
-   !m.world||rule.world!==(m.world||'')||rule.dimid!==0||!Number.isSafeInteger(rule.y))return {reason:C.poiNo}
+   (rule.dimid??0)!==0||!Number.isSafeInteger(rule.y))return {reason:C.poiNo}
   const [x,z]=m.point.map(Math.round)
   if(x!==rule.x||z!==rule.z||Math.abs(x)>29999984||Math.abs(z)>29999984)return {reason:C.poiNo}
   const block=y=>{try{return mc.getBlock(x,y,z,0)?.type}catch{return ''}}
@@ -111,6 +111,30 @@ function smartPlaces(p,view){
   if(distance<=8&&Math.abs(pl.pos.y-y)<=5)return {reason:C.nearbyHere}
   const coord=T('landing',{kind:y===rule.y?C.ground:C.sky,coord:T('safePoint',{x,y,z})})
   return {x,y,z,coord,sky,fee:Config.Warp.GoWarp,info:Config.Warp.GoWarp===0?T('posLine',{mode:flying?C.flight:C.walking,distance:T('distance',{distance:Math.round(distance)})}):Money_Mod.getEconomyStr(pl,Config.Warp.GoWarp)}
+ }
+ function loadGround(u,m,r){
+  const id=u.uniqueId,token='ldground'+Date.now()+'x'+(++flightId)
+  flights.get(id)?.()
+  const at=[r.x,70,r.z].join(' ')
+  if(!mc.runcmdEx('tickingarea add '+at+' '+at+' '+token+' true')?.success)return u.tell('目的地暂时无法加载，请稍后再试。')
+  function release(){
+   if(flights.get(id)!==release)return
+   flights.delete(id)
+   mc.runcmdEx('tickingarea remove '+token)
+  }
+  flights.set(id,release)
+  let tries=0
+  function check(){
+   if(flights.get(id)!==release)return
+   try{
+    const pos=resolve(u,m,true)
+    if(pos.pending&&++tries<60)return setTimeout(check,150)
+    if(pos.reason||pos.pending||pos.fee!==r.fee){release();return u.tell(pos.reason||'未找到可用落点。')}
+    WarpCore.GoWarp(u,new IntPos(pos.x,pos.y,pos.z,0))
+    setTimeout(release,2000)
+   }catch(e){release();logger.warn('[YCT] ground '+String(e))}
+  }
+  setTimeout(check,150)
  }
  function detail(pl,m,ground){
   const r=resolve(pl,m,ground),pos=pl.blockPos
@@ -129,11 +153,14 @@ function smartPlaces(p,view){
     const now=cached('places'),fresh=now?.data.find(v=>v.id===m.id)
     if(!fresh||fresh.dest!==m.dest||JSON.stringify(fresh.point)!==JSON.stringify(m.point))return u.tell('地点已变更，请重新搜索。')
     const again=resolve(u,fresh,ground)
-    if(again.coord!==r.coord||again.fee!==r.fee)return u.tell(C.poiNo)
+    if((again.coord!==r.coord&&!(r.pending&&!again.reason&&!again.city))||again.fee!==r.fee)return u.tell(C.poiNo)
+    if(again.pending){
+     return loadGround(u,fresh,again)
+    }
     if(again.city){
      return flyToPlace(u,fresh,again)
     }
-    WarpCore.GoWarp(u,new IntPos(r.x,r.y,r.z,0))
+    WarpCore.GoWarp(u,new IntPos(again.x,again.y,again.z,0))
    }
    if(r.city)return execute(q,true)
    if((db.get('PlayerSeting')[ldPlayerName(q)]||Config.PlayerSeting).SecondaryConfirmation)

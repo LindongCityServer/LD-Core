@@ -8,7 +8,7 @@
 
 **开发者**　临东市服务器管理委员会·智慧临东
 
-**当前工作树**　fix18 本地联试，未发布。上次公开版本 v0.3.0-rc.2 · [下载候选包与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.0-rc.2) · [MIT](LICENSE) · [第三方说明](NOTICE.md)
+**当前工作树**　0.3.2 源码，含地图画缩略图、搜索按钮和雨城通主世界传送。上次公开版本 v0.3.0-rc.2 · [下载候选包与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.0-rc.2) · [MIT](LICENSE) · [第三方说明](NOTICE.md)
 
 > 本分支用于 1.26.60.6 联试。客户端权限图标、手机排版、地图渲染和编辑窗口须由真人确认。
 
@@ -161,7 +161,7 @@
 
 1. 下载同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.0-rc.2.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
 2. 按服务器现有流程正常停服。保存插件、配置、世界、包注册表及顺序的备份。临东联试环境沿用原有 `smoke13.py` 回收与存档流程。
-3. 将 `mods/` 中需要的模块合并到 BDS 的 `mods/`。保留已有 `LDCore/state/`、`LDTitle/roles.json`、`LDPublicData/settings.json` 和本地缓存。初装时把 `examples/` 下的文件按相对路径放进服务器根目录，只补缺失项。示例启用本地公告，欢迎与 MOTD 默认关闭。
+3. 将 `mods/` 中需要的模块合并到 BDS 的 `mods/`。保留已有 `LDCore/state/`、`LDTitle/roles.json`、`LDPublicData/settings.json` 和本地缓存。初装时把 `examples/` 下的文件按相对路径放进服务器根目录，只补缺失项。示例启用本地公告，欢迎与 MOTD 默认开启。
 4. 将 `behavior_packs/LDMapArtUI` 与 `resource_packs/SmartLindong` 放入对应包目录。在世界的行为包和资源包注册表中分别登记下表条目。已有同 UUID 时更新版本，保留其他包和原顺序。旧版 LDMapArtUI 不应同时加载。
 5. 如需地点和传送功能，先按下节完成本地适配。未安装适配时，主菜单仍显示这些入口，但对应命令不可用。
 6. 启动后查看加载日志，在普通玩家账号上测试 `/ldcore`、`/sa` 和 `/mapart`。首次使用地图画时，空列表是正常结果。再用管理员账号验证权限边界。
@@ -181,7 +181,7 @@
 python -B build.py
 ```
 
-构建生成 `dist/`、`LD-Core-0.3.0-local-fix18.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
+构建生成 `dist/`、`LD-Core-0.3.2.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
 
 ### 可选的 TpSystem 本地适配
 
@@ -217,7 +217,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 **公告。** 编辑 `config/LDCore/Server_Announcements.json` 的 `FORM_TITLE` 和 `CONTENT`。联网信息源关闭时使用本地公告。启用后每次真人进服只选最新有效新闻，不按分类、置顶或已读状态筛选。已静音的版本不再自动弹出，也不会改推旧文。玩家仍可手动查看。以 XUID、新闻 ID 和内容版本保存状态。空 XUID 时用离线昵称分开保存阅读进度与免打扰。正文按段落、句末分页，标题单独显示。若接口明确报告旧内容读取失败，沿用本地缓存的历史新闻。
 
-**雨城通。** `mods/LDPublicData/settings.json` 中 `enabled` 默认是 `false`。获得服务访问授权并核对接口后再启用和重启。Node.js 模块只读请求 `yct.shangxiaoguan.top` 的公开接口。
+**雨城通。** `mods/LDPublicData/settings.json` 中 `enabled` 默认是 `true`。升级保留旧配置时，请核对 enabled 和 allowCityFlight 后重启。Node.js 模块只读请求 `yct.shangxiaoguan.top` 的公开接口。
 
 | 路径 | 数据 |
 |---|---|
@@ -229,7 +229,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 **雨城通地点传送。** 在智慧临东的雨城通或传送菜单进入。输入地点名，选中结果后点「传送到这里」。检索兼容全半角括号与常用间隔号。成功缓存不会因时间或普通网络故障失去传送能力。点击时会重新核对 ID、名称、坐标和当前配置。
 
-仅在主世界与数据源坐标一致时启用 allowCityFlight。无单独世界标识和人工规则的地点，在免费配置下，创造模式玩家点击后立即传送到主世界目标上空（Y=322），无需提前飞行。若区块尚未就绪，传送后才尝试临时加载该区块。地形加载后自动调整至最高方块上方五格。离开目标范围、退出或再次传送会取消旧任务。点使用原坐标，矩形使用中心，多矩形取最大矩形中心，折线取半程点，多点取最靠近均值的实际点，多边形通过水平截线选内部位置。空几何明确提示无坐标。
+地点统一使用主世界坐标，不需要世界名。未单独指定落点时，默认启用 allowCityFlight。在免费配置下，创造模式玩家点击后立即传送到主世界目标上空（Y=322），无需提前飞行。若区块尚未就绪，传送后才尝试临时加载该区块。地形加载后自动调整至最高方块上方五格。离开目标范围、退出或再次传送会取消旧任务。点使用原坐标，矩形使用中心，多矩形取最大矩形中心，折线取半程点，多点取最靠近均值的实际点，多边形通过水平截线选内部位置。空几何明确提示无坐标。
 
 **公共交通。** 输入线路或站名。每页六站，支持反向、恢复和返回检索页。同名记录显示起终点与序号。临东通的模拟卡包独立于雨城通。
 
@@ -237,12 +237,13 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 ```json
 {
-  "enabled": false,
+  "enabled": true,
+  "allowCityFlight": true,
   "categories": {},
   "floorBlocks": ["minecraft:stone"],
   "landings": {
     "example-marker": {
-      "world": "example-world", "dimid": 0,
+      "dimid": 0,
       "x": 100, "y": 70, "z": 200, "skyY": 104
     }
   }
@@ -264,9 +265,11 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 把 previews 和 images16.json 放入 mods/LDCore-MapArt/。更新时先替换像素文件，再原子替换目录 JSON，最后更新 images16.json.version 文本。下一次检索会重载。行为包在世界启动后和每分钟检查一次原生结构名列表，集合变更时输出 GalleryIndex 标记。文件读取与像素拼接由本地启动器执行，公开包不包含本服目录或启动器。
 
-输入 /mapart，按结构名、命名空间、空格分隔的多个关键词、宽×高或有来源的日期搜索。详情支持跨页切换。创造模式 OP 领取后，放置事件配置 load 模式、完整名称、原始尺寸、偏移 0/1/0 和初始旋转、镜像。延迟读回后发送原生 BlockActorDataPacket。请按摆放辅助先搭墙再加载，确认预览框范围不覆盖建筑。
+在本地构建后执行 `python tools/install_gallery.py D:/private/gallery dist`，把目录、手持预览及缩略图装入全新的本地构建目录。先完成公开包构建，再执行此步骤。不要发布带有私人作品的目录。更换图片后记得更新行为包、资源包及世界注册版本。列表和详情展示缩略图，点图放大。缺图时显示可用部分。
 
-手持预览仅适用于 26.60.6，默认关闭。测试服可将 preview.flag 的内容改为 enabled 并重启，使用空主手查看，约 8 秒后回收。临时地图回收和放置后的实际加载仍需真人验证。DDUI 内静态图片依赖资源包，请勿将受限作品放入公共资源包。
+输入 /mapart，按作品 ID、结构名、命名空间、空格分隔的多个关键词、宽×高或有来源的日期搜索。详情支持跨页切换。创造模式 OP 领取后，放置事件配置 load 模式、完整名称、原始尺寸、偏移 0/1/0 和初始旋转、镜像。延迟读回后发送原生 BlockActorDataPacket。请按摆放辅助先搭墙再加载，确认预览框范围不覆盖建筑。
+
+手持预览仅适用于 26.60.6，默认开启。创造模式管理员可在配有完整像素的作品详情中操作，使用空主手查看，约 8 秒后回收。临时地图回收和放置后的实际加载仍需真人验证。DDUI 内静态图片依赖资源包，请勿将受限作品放入公共资源包。
 
 ## 开发与验证
 

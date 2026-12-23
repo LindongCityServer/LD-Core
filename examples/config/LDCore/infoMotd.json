@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "frequency": 5000,
   "motd": [
     {

@@ -166,6 +166,7 @@ for(const key of ['passHub','cardList','issue','pay','ledger','cardDetail','conf
 function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,sort=false){
  const input=new ObservableString(a.query||'',{clientWritable:true})
  form.textField(C[label],input)
+ if(sort){form.spacer();form.button(C.find,()=>update())}
  let order
  if(sort){
   order=new ObservableNumber(a.sort||0,{clientWritable:true})
@@ -203,13 +204,16 @@ function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,s
 
 registerPage('walls',({form,a,go,row,ret,text,once,run})=>{
  const input=new ObservableString(a.q,{clientWritable:true})
- form.textField('结构名、关键词或尺寸',input)
+ form.textField('作品名、关键词、ID 或尺寸',input)
+ let term=input.getData()
+ input.subscribe(()=>{term=input.getData()})
  function query(page){
-  const value=Array.from(input.getData().trim()).slice(0,48).join('')
+  const value=Array.from(term.trim()).slice(0,48).join('')
   const hex=value.split('').map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('')||'0'
   run('mapart walls p'+(value===a.q?page:0)+'_'+hex)
  }
- form.spacer();form.button(C.find,once(()=>query(0)))
+ form.spacer();form.button(C.find,()=>{term=input.getData();once(()=>query(0))()})
+ if(a.q){form.spacer();form.button(C.clear,once(()=>{term='';query(0)}))}
  form.divider()
  form.label(a.total?'共 '+a.total+' 组　'+T('count',{page:a.page+1,pages:a.pages}):C.empty)
  form.spacer()
@@ -219,7 +223,9 @@ registerPage('walls',({form,a,go,row,ret,text,once,run})=>{
   const label=m.name+'　'+size
   const long=Array.from(label).reduce((n,c)=>n+(c.charCodeAt(0)>127?2:1),0)>27
   if(long){form.label(safe(m.name));form.spacer()}
-  form.button(long?size+'　查看详情':safe(label),once(()=>go('work',{m,title:'地图画详情',order:a.works,creative:a.creative})))
+  const thumb='map_'+m.id
+  const entry=button(long?size+'　查看详情':safe(label),once(()=>go('work',{m,title:'地图画详情',order:a.works,creative:a.creative})),m.staticImage&&assets.includes(thumb)?thumb:undefined)
+  form.button(entry.label,entry.onClick,entry.options)
  }
  form.spacer()
  const nav=[]
@@ -245,13 +251,14 @@ registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
   if(m.fileCreated)text('文件创建日期　'+m.fileCreated)
  }else if(!m.structure)text(C.artDate+'　'+(m.date||C.unknown))
  if(Number.isInteger(m.x))text('主世界　X '+m.x+'　Y '+m.y+'　Z '+m.z)
+ if(m.missing)text('原图缺少 '+m.missing+' 张地图，仅显示已保存部分。')
  const img=m.staticImage===false?'':'map_'+m.id
- if(assets.includes(img))drawImage(form,img,1,once(()=>go('preview',{title:m.name,img})))
+ if(assets.includes(img))drawImage(form,img,0.65,once(()=>go('preview',{title:m.name,img})))
  if(a.creative&&m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('手持预览（需空手）',()=>{
   if(!command(p,'mapart preview '+m.id)){a.msg='请空出主手，并使用创造模式。';again()}
   else system.runTimeout(()=>{if(p.isValid&&s.stack.at(-1)===a&&!opened.has(p.name)&&!tpActive.has(p.name))again()},175)
  },null,!a.creative))
- else if(!assets.includes(img))text(m.structure?'存档缺少部分地图像素，无法拼出完整预览。':C.previewMissing)
+ else if(!assets.includes(img))text(m.structure?'原图像素不完整，暂无缩略图。':C.previewMissing)
  if(m.width&&m.height)text(T('artPixels',m))
  if(!a.creative)text(C.artNote)
  if(a.msg)text(a.msg)

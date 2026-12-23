@@ -49,7 +49,7 @@ s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[Strin
  }""")
 put(mods/'LDTitle/index.js',s)
 s=src('LDCore-MapArt')
-put(mods/'LDCore-MapArt/preview.flag','disabled')
+put(mods/'LDCore-MapArt/preview.flag','enabled')
 put(mods/'LDCore-MapArt/index.js',read(P('src/preview.js'))+'\n'+s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date")+'\n'+helper)
 if args.tp:
  s=read(args.tp)
@@ -133,15 +133,15 @@ if args.tp:
 node=mods/'LDPublicData'
 put(node/'index.js',read(P('src/public-data.js')))
 dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
-dump(node/'settings.json',dict(enabled=False,allowCityFlight=False,categories={'bus-stop': '公交站', 'road': '道路', 'transit-line': '交通线路', 'facility': '设施', 'metro-entrance': '地铁出入口', 'commerce': '商业', 'residence': '住宅', 'park': '公园', 'metro-station': '地铁站', 'ordinary-entrance': '出入口', 'scenery': '景点', 'dining': '餐饮', 'tram-station': '有轨电车站', 'education': '教育', 'museum': '博物馆', 'public-service': '公共服务', 'parking': '停车场', 'industry': '工业', 'railway-station': '火车站', 'sports': '体育', 'ferry-port': '码头', 'coach-station': '客运站'},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
+dump(node/'settings.json',dict(enabled=True,allowCityFlight=True,categories={'bus-stop': '公交站', 'road': '道路', 'transit-line': '交通线路', 'facility': '设施', 'metro-entrance': '地铁出入口', 'commerce': '商业', 'residence': '住宅', 'park': '公园', 'metro-station': '地铁站', 'ordinary-entrance': '出入口', 'scenery': '景点', 'dining': '餐饮', 'tram-station': '有轨电车站', 'education': '教育', 'museum': '博物馆', 'public-service': '公共服务', 'parking': '停车场', 'industry': '工业', 'railway-station': '火车站', 'sports': '体育', 'ferry-port': '码头', 'coach-station': '长途汽车站', 'medical': '医疗', 'airport': '机场'},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
 manifest=load(P('base-src/ui/manifest.json'))
 manifest['header']['name']=words['main']+' DDUI'
-manifest['header']['version']=[0,3,0]
-manifest['modules'][0]['version']=[0,3,0]
+manifest['header']['version']=[0,3,2]
+manifest['modules'][0]['version']=[0,3,2]
 manifest['dependencies'][1]['version']='2.4.0-beta'
 dump(bp/'manifest.json',manifest)
 pack='ba0a4e70-df94-4557-8be4-a4c6533ce3a4'
-dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,0],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,0])]))
+dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,2],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,2])]))
 s=read(P('base-src/ui/scripts/main.js'))
 put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+read(P('src/tp-ui.js')))
 assets=[]
@@ -150,7 +150,7 @@ for img in sorted(P('textures').glob('*.png')):
  put(rp/'textures/smart'/img.name,img.read_bytes())
  assets.append(img.stem)
 if sum(i.stat().st_size for i in written if i.suffix=='.png')>150*1024:raise ValueError('UI size budget exceeded')
-put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}-fix18",packId="{pack}";\n')
+put(bp/'scripts/assets.js',f'export const assets={json.dumps(assets)},version="{version}",packId="{pack}";\n')
 print('Built',len(words),'strings',len(assets),'textures')
 
 for i in sorted(P('examples').rglob('*.json')):put(out/i,read(i))
@@ -160,7 +160,7 @@ extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
-name='LD-Core-'+version+'-local-fix18'+('-local-tp' if args.tp else '')+'.zip'
+name='LD-Core-'+version+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
   info=zipfile.ZipInfo(p.relative_to(out).as_posix())

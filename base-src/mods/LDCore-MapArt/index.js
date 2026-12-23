@@ -11,7 +11,7 @@ function createMapArt(mc, conf) {
  const visible=(p,w)=>w.public===true||op(p);
 
  const structures=new Map()
- const dbPath='mods/LDCore-MapArt/images16.json'
+ const dbPath=conf.catalog||'mods/LDCore-MapArt/images16.json'
  const metaPath='mods/LDCore-MapArt/dates.json'
  const dates=typeof File!=='undefined'&&File.exists?.(metaPath)?JSON.parse(File.readFrom(metaPath)):{}
  let generation=''
@@ -21,11 +21,11 @@ function createMapArt(mc, conf) {
   const next=File.exists(stamp)?File.readFrom(stamp):'initial'
   if(next===generation)return
   const fresh=new Map()
-  for(const [id,structure,cols,rows,facing,total,hasImage,staticImage=true] of JSON.parse(File.readFrom(dbPath))){
+  for(const [id,structure,cols,rows,facing,total,hasImage,staticImage=true,missing=0] of JSON.parse(File.readFrom(dbPath))){
    const name=structure.slice(structure.indexOf(':')+1)
    const d=dates[structure]||(structure==='ldcore:mapart_btkms'?dates.btkms:null)||{}
-   const key=[name,structure,cols+'x'+rows,d.fileCreated,d.fileDate,d.alias||''].join(' ').normalize('NFKC').toLowerCase()
-   fresh.set(id,{id,structure,cols,rows,facing,total,name,staticImage,ready:true,public:false,preview:!!hasImage&&previewOn,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
+   const key=[id,name,structure,cols+'x'+rows,d.fileCreated,d.fileDate,d.alias||''].join(' ').normalize('NFKC').toLowerCase()
+   fresh.set(id,{id,structure,cols,rows,facing,total,name,staticImage,missing,ready:true,public:false,preview:!!hasImage&&previewOn,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
   }
   structures.clear()
   for(const [id,w] of fresh)structures.set(id,w)
@@ -110,7 +110,7 @@ function createMapArt(mc, conf) {
 
  function find(p,kind,key) {
   const q=clean(key);
-  return [...pool.values()].filter(w=>visible(p,w)&&(kind==='all'||(kind==='area'&&clean(w.area).includes(q))||(kind==='tag'&&w.tags.some(t=>clean(t).includes(q)))||(kind==='search'&&[w.id,w.name,w.area,...w.tags,...(w.aliases||[])].some(x=>clean(x).includes(q)))));
+  refreshGallery();return [...Array.from(pool.values()).filter(w=>visible(p,w)),...structures.values()].filter(w=>(kind==='all'||(kind==='area'&&clean(w.area).includes(q))||(kind==='tag'&&w.tags.some(t=>clean(t).includes(q)))||(kind==='search'&&[w.id,w.name,w.area,w.structure||'',w.cols+'x'+w.rows,...w.tags,...(w.aliases||[])].some(x=>clean(x).includes(q)))));
  }
  const label=w=>w.name+' ['+w.id+'] '+w.cols+'×'+w.rows;
  const detail=w=>label(w)+'\n展区：'+(w.area||'未登记')+'\n标签：'+w.tags.join('、');
@@ -188,7 +188,7 @@ function createMapArt(mc, conf) {
   });
  }
  function ddui(p){
-  if(structures.size)return browse(p,'p0_0')
+  refreshGallery();if(structures.size)return browse(p,'p0_0')
   let catalog={}
   try{catalog=JSON.parse(File.readFrom('mods/LDMapIndex/images.json'))||{}}catch{}
   const works=find(p,'all','').map(({id,name,area,tags,aliases,rows,cols,ready,createdAt,source})=>({

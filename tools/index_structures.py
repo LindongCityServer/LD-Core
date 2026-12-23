@@ -154,16 +154,19 @@ import base64
 def b64(v):return base64.b64encode(v).decode('ascii')
 dest=out/'previews'
 dest.mkdir()
+thumbs=out/'thumbnails'
+thumbs.mkdir()
 data=[];files=set()
 for name,(w,h,f,ordered) in records.items():
  key='s'+hashlib.sha256(name.encode()).hexdigest()[:16]
  n=sum(a is not None for a in ordered)
  ok=n and all(a is None or a[0] in tiles for a in ordered)
- data.append([key,name,w,h,f,n,bool(ok)])
- if not ok:continue
+ count=sum(a is not None and a[0] in tiles for a in ordered)
+ data.append([key,name,w,h,f,n,bool(ok),bool(count),n-count if count else 0])
+ if not count:continue
  im=Image.new('RGBA',(w*128,h*128))
  for j,a in enumerate(ordered):
-  if not a:continue
+  if not a or a[0] not in tiles:continue
   t=Image.frombytes('RGBA',(128,128),tiles[a[0]])
   if a[1]:t=t.rotate(-a[1],resample=Image.Resampling.NEAREST)
   im.paste(t,(j%w*128,j//w*128))
@@ -171,9 +174,11 @@ for name,(w,h,f,ordered) in records.items():
  bg=Image.new('RGB',(128,128),(47,49,53))
  bg.paste(im,((128-im.width)//2,(128-im.height)//2),im)
  q=bg.quantize(128,dither=Image.Dither.NONE)
+ q.save(thumbs/('map_'+key+'.png'))
+ if not ok:continue
  raw=bytes(q.getpalette()).ljust(768,b'\0')+q.tobytes()
  assert len(raw)==17152
  (dest/(key+'.pal')).write_text(b64(raw),encoding='ascii')
  files.add(key)
 print('previews',len(files),'total',len(data),'missing examples',[d[1] for d in data if not d[6]][:6])
-(out/'images16.json').write_text(json.dumps([d[:7] for d in data],ensure_ascii=False,separators=(',',':')),encoding='utf8')
+(out/'images16.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')

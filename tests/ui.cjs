@@ -99,6 +99,10 @@ function testUI(){
  assert.equal(commands.pop(),'ldcore detail_'+item.token+'_1')
  const m={id:'example',name:'示例',cols:13,rows:6,tags:[],aliases:[],area:'展区',date:'2026-02-02',facing:2,ready:true}
  for(let i=0;i<4;i++)assert.equal(ui.layout(m,i,[100,70,200]).art.end,i%2?'100, 76, 212':'112, 76, 200')
+ show('walls',{works:[{...m,structure:'demo:example',staticImage:true}],creative:false,q:'',page:0,pages:1,total:1})
+ shown.get(p).inputs[0].setData('2x1')
+ click('find')
+ assert.equal(commands.pop(),'mapart walls p0_003200780031')
  show('art',{works:[m],creative:true});shown.get(p).inputs[0].setData('示例 2026年02月')
  click('查看详情');click('assist');click('turnRight');click('placeGuide');click('back');click('back');click('block',true)
  assert.equal(commands.filter(x=>x==='mapart claim example').length,1)
@@ -128,8 +132,8 @@ function extraTests(){
  console.log('PASS synthetic map data, palette decode, mock stream, default disabled')
  let f,reply,confirm,blocked=false,jumps=0,denied=0
  const pl={name:'tester',realName:'',pos:{dimid:0,x:100,z:100,y:65},blockPos:{dimid:0,x:100,z:100,y:65},gameMode:1,isFlying:true,tell(){denied++}}
- const cfg={enabled:true,landings:{t:{x:3,z:4,dimid:0,y:65,skyY:104,world:'test'}},floorBlocks:['stone']}
- const record={at:Date.now(),data:[{...markers[0],world:'test'}]}
+ const cfg={enabled:true,landings:{t:{x:3,z:4,dimid:0,y:65,skyY:104}},floorBlocks:['stone']}
+ const record={at:Date.now(),data:[{...markers[0]}]}
  const tp=vm.createContext({C,File:{readFrom:k=>JSON.stringify(k.endsWith('settings.json')?cfg:record),exists:k=>k.endsWith('places.json')},
  mc:{listen(){},getBlock(x,y){return {type:blocked?'blocked':y===64?'stone':'minecraft:air'}}},
  Config:{Warp:{Enable:true,GoWarp:0},PlayerSeting:{SecondaryConfirmation:true}},db:{get:()=>({})},
