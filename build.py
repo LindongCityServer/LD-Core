@@ -2,6 +2,7 @@ from pathlib import Path as P
 import argparse, json, hashlib, os, zipfile, subprocess, sys
 os.chdir(P(__file__).resolve().parent)
 parser=argparse.ArgumentParser()
+parser.add_argument('--wallet-bridge',action='store_true',help='Build read-only LDPassBridge instead of demo wallet')
 parser.add_argument('--tp',type=P,help='Local TpSystem adapter baseline (index.js)')
 args=parser.parse_args()
 def read(p):return p.read_text('utf-8-sig')
@@ -29,6 +30,10 @@ copy='const C='+json.dumps(words,ensure_ascii=False)+';\n'
 fmt="const T=(k,v)=>C[k].replace(/\\{(\\w+)\\}/g,(_,key)=>String(v[key]??''));\n"
 put(bp/'scripts/copy.js',read(P('src/copy.js')))
 smart=read(P('src/core.js'))
+if args.wallet_bridge:
+ bridge=mods/'LDPassBridge'
+ put(bridge/'index.js',read(P('src/ldpass.js')))
+ dump(bridge/'manifest.json',dict(name='LDPassBridge',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
 def adapt_names(s):
  import re
  return re.sub(r'([a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*)\.realName\b',r'ldPlayerName(\1)',s)
@@ -143,7 +148,13 @@ dump(bp/'manifest.json',manifest)
 pack='ba0a4e70-df94-4557-8be4-a4c6533ce3a4'
 dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,0],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,0])]))
 s=read(P('base-src/ui/scripts/main.js'))
-put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+read(P('src/tp-ui.js')))
+ui=read(P('src/smart.js'))
+if args.wallet_bridge:
+ ui=ui[:ui.index('// The approved prototype')]+ui[ui.index('function listUI('):]
+ ui=replace(ui,'wallet:{card:false,points:10,ledger:[]},','')
+ ui=replace(ui,"if(key==='tp'){","if(key==='passHub'){run('ldpass wallet');return}\n   if(key==='tp'){")
+ ui=replace(ui,"if(kind==='wallet')return root(s,'cardDetail')","if(kind==='wallet')return command(p,'ldpass wallet')")
+put(bp/'scripts/main.js',s+'\n'+ui+'\n'+read(P('src/tp-ui.js')))
 assets=[]
 for img in sorted(P('textures').glob('*.png')):
  if img.stem.startswith('map_'):raise ValueError('No private artwork in public build')
@@ -160,7 +171,8 @@ extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
-name='LD-Core-'+version+'-local-fix18'+('-local-tp' if args.tp else '')+'.zip'
+if args.wallet_bridge:subprocess.run(['node','tests/ldpass.cjs'],check=True)
+name='LD-Core-'+version+'-local-fix18'+('-local-tp' if args.tp else '')+('-wallet' if args.wallet_bridge else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
   info=zipfile.ZipInfo(p.relative_to(out).as_posix())

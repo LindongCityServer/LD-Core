@@ -91,8 +91,14 @@ function testUI(){
  assert.deepEqual(shown.get(p).buttons.map(x=>x.label),['yct','passHub','tp','art','profile','coreSettings'].map(k=>C[k]))
  click('coreSettings');click('about');click('changelog');click('back');click('back');click('back')
  assert.equal(shown.get(q).title,C.main)
+ if(fs.existsSync('dist/mods/LDPassBridge')){
+  click('passHub');assert.equal(commands.pop(),'ldpass wallet')
+  show('wallet');assert.equal(commands.pop(),'ldpass wallet')
+  assert.equal(ui.session(p).wallet,undefined)
+ }else{
  click('passHub');click('issue');click('take');click('take',true);click('back');click('pay');click('previewPay');click('confirm',true)
  assert.equal(ui.session(p).wallet.points,8);assert.equal(ui.session(q).wallet.points,10)
+ }
  show('main');click('yct');click('news');assert.equal(commands.pop(),'ldcore news')
  show('news',{available:true,items:[item]});click('history');assert.equal(commands.pop(),'ldcore history')
  show('detail',first.data);flush();assert(!shown.get(p).text.join('').includes('§'));click('next')
@@ -157,10 +163,12 @@ async function moreUI(){
  show('noticePrefs',{items:[{...item}],available:true});click('mute');assert.equal(commands.pop(),'ldcore mute_'+item.token);click('unmute');assert.equal(commands.pop(),'ldcore unmute_'+item.token)
  root('yct')
  for(const k of ['traffic','navTo','lookup']){root('yct');click(k);assert.equal(commands.pop(),'ldplace '+k)}
+ if(!fs.existsSync('dist/mods/LDPassBridge')){
  root('passHub');click('pay');click('previewPay');click('cancel');assert.equal(s.wallet.points,8)
  for(let i=0;i<4;i++){root('pay');click('previewPay');click('confirm',true)}
  assert.equal(s.wallet.points,0);root('pay');assert(shown.get(p).text.includes(C.poor))
  root('cardList');click('ticket');click('ledger');check('ledger')
+ }
  console.log('PASS profile, settings, title toggle, mute/restore, transit actions, payment cancel, insufficient funds')
  const news=Array.from({length:7},(_,i)=>({...item,title:'新闻'+i}))
  root('history',{available:true,items:news});click('next');click('prev');shown.get(p).inputs[0].setData('新闻6');click('新闻6');assert.equal(commands.pop(),'ldcore detail_'+item.token)
