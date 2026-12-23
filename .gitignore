@@ -9,3 +9,7 @@ __pycache__/
 /node_modules/
 /local/
 *.bak
+permits.json
+permits.json.next
+roster.json
+require-xbox.flag

@@ -41,7 +41,8 @@ s=replace(s,"if(args.action==='mute'||args.action==='unmute'){","""if(publicOn&&
                       const off=args.action==='mute'
                       return smartMute(origin.player,off)?out.success(off?C.muted:C.resumed):out.error(C.savingError)
                     }""")
-put(mods/'LDCore/index.js',copy+adapt_names(s)+'\n'+smart)
+s=replace(s,'function join(p){','function join(p){\n    if(!ldCheckJoin(p))return false;')
+put(mods/'LDCore/index.js',copy+read(P('src/xbox-join.js'))+'\n'+adapt_names(s)+'\n'+smart)
 put(mods/'LDCore/state/.keep','')
 s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[String(p.xuid)];
  if(r&&/^[1-9][0-9]{5,19}$/.test(String(p.xuid))){
@@ -131,7 +132,7 @@ if args.tp:
 
  adapt_tp(s)
 node=mods/'LDPublicData'
-put(node/'index.js',read(P('src/public-data.js')))
+put(node/'index.js',read(P('src/public-data.js'))+'\n'+read(P('src/xbox-sync.js')))
 dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
 dump(node/'settings.json',dict(enabled=True,allowCityFlight=True,categories={'bus-stop': '公交站', 'road': '道路', 'transit-line': '交通线路', 'facility': '设施', 'metro-entrance': '地铁出入口', 'commerce': '商业', 'residence': '住宅', 'park': '公园', 'metro-station': '地铁站', 'ordinary-entrance': '出入口', 'scenery': '景点', 'dining': '餐饮', 'tram-station': '有轨电车站', 'education': '教育', 'museum': '博物馆', 'public-service': '公共服务', 'parking': '停车场', 'industry': '工业', 'railway-station': '火车站', 'sports': '体育', 'ferry-port': '码头', 'coach-station': '长途汽车站', 'medical': '医疗', 'airport': '机场'},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
 manifest=load(P('base-src/ui/manifest.json'))
@@ -160,6 +161,7 @@ extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
+subprocess.run(['node','tests/xbox.cjs'],check=True)
 name='LD-Core-'+version+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
