@@ -75,29 +75,9 @@ const p=player('1'),q=player('2')
 const ui=vm.createContext({CustomForm:Form,ObservableString:Obs,ObservableNumber:Obs,ObservableBoolean:Obs,console,
  world:{getAllPlayers:()=>[p,q],afterEvents:{entityDie:signal('die'),playerLeave:signal('left'),playerDimensionChange:signal('dim')}},
  system:{run:f=>f(),runTimeout:(f,t)=>{if(t<10)timers.push(f)},afterEvents:{scriptEventReceive:{subscribe:f=>(events.recv??=[]).push(f)}}},ScriptEventSource:{Server:1}})
-const scans=[],reports=[]
-let reads=0
-ui.world.structureManager={getWorldStructureIds(){reads++;return ['z:b','minecraft:test','a:c','invalid']}}
-const timeout=ui.system.runTimeout
-ui.system.runTimeout=(f,t)=>t===160?scans.push(f):timeout(f,t)
-ui.system.runInterval=()=>assert.fail('unexpected periodic scan')
-ui.console={...console,warn:s=>reports.push(s)}
+assert.doesNotMatch(src(scripts+'main.js'),/getWorldStructureIds|GalleryIndex/)
+ui.world.structureManager={getWorldStructureIds(){assert.fail('offline gallery must not scan the world')}}
 for(const name of ['copy','assets','main'])vm.runInContext(src(scripts+name+'.js').replace(/^import .+$/gm,'').replace(/^export /gm,''),ui)
-assert.equal(reads,0)
-assert.equal(scans.length,1)
-scans.shift()()
-assert.equal(reads,1)
-assert.equal(scans.length,0)
-const hash=[...'a:cz:b'].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)
-assert.deepEqual(reports,['[GalleryIndex] 2_'+hash])
-const saved=ui.world.structureManager
-ui.world.structureManager={getWorldStructureIds:()=>Object.freeze(['minecraft:x','unqualified'])}
-assert.equal(ui.galleryIndexStamp(),'0_0')
-ui.world.structureManager={getWorldStructureIds:()=>['a:c',null]}
-assert.throws(()=>ui.galleryIndexStamp(),{name:'TypeError'})
-ui.world.structureManager=saved
-ui.console=console
-ui.system.runTimeout=timeout
 vm.runInContext('const C=copy',ui)
 const show=(k,a={},who=p)=>ui.openSmart(who,k,a)
 const flush=()=>{while(timers.length)timers.shift()()}

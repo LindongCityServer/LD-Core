@@ -256,16 +256,22 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 公开包不含世界结构、地图像素、玩家数据或本服权限。保留原服的 config/LDCore/MapArt.json，启用地图画插件。首次安装可参考 examples 下的配置。旧登记作品仍可从 /mapart classic 访问。
 
-管理员可在离线存档上生成结构索引。使用 Python 3.12 和已有 LDMapIndex 像素哈希表，输出到一个尚不存在的私有目录。
+开服前加入地图画并关闭 BDS。先安装本地构建，使用 Python 3.12 执行以下命令。将路径替换为含 server.properties、worlds、mods 和两个资源目录的服务器根目录。
 
     python -m pip install amulet-nbt cramjam Pillow
-    python tools/index_structures.py "D:/backup/world/db" "D:/backup/mods/LDMapIndex/map-index.json" "D:/private/gallery"
+    python tools/prestart_gallery.py "D:/BDS"
+
+把第二条命令设为启动器的开服前步骤，返回非零时停止启动。也可以用下列单条命令生成成功后启动指定程序，最后的文件名按本机实际入口填写。
+
+    python tools/prestart_gallery.py "D:/BDS" --start bedrock_server_mod.exe
+
+工具读取 level-name 对应世界的 db，生成临时目录，检查数据库文件是否发生变化，校验预览和缩略图后更新本地构建。不要与存档写入或另一份生成任务并行运行。重复运行会更新同名图片和目录，未收录的旧文件不再列出。无平面地图画或生成失败时检查错误并修复后再启动。独立构建可用 `python tools/prestart_gallery.py dist --db "D:/backup/world/db"`，此模式不启动服务。
 
 索引器读取 CURRENT、MANIFEST、有效表和写入日志，按序列号处理覆盖与删除。独立图片日期由 dates.json 按完整结构名提供 fileCreated、fileDate。数据库文件时间不作为作品日期。仅收录带地图 UUID 且朝向一致的平面结构。缺失像素时保留检索记录并提示。
 
-把 previews 和 images16.json 放入 mods/LDCore-MapArt/。更新时先替换像素文件，再原子替换目录 JSON，最后更新 images16.json.version 文本。下一次检索会重载。请在开服前加入地图画。行为包在启动后延迟 160 tick 扫描一次原生结构名列表，输出 GalleryIndex 标记。运行期间不再扫描，新增结构在下次启动时识别。文件读取与像素拼接由本地启动器执行，公开包不包含本服目录或启动器。
+开服后 LDCore-MapArt 直接读取 mods/LDCore-MapArt/images16.json，保留 images16.json.version 变更时的重载功能。DDUI 不再枚举世界结构或输出 GalleryIndex，请移除旧启动器中依赖此标记的刷新任务。新增结构在下一次离线生成后可见。公开包不含本服目录。
 
-在本地构建后执行 `python tools/install_gallery.py D:/private/gallery dist`，把目录、手持预览及缩略图装入全新的本地构建目录。先完成公开包构建，再执行此步骤。不要发布带有私人作品的目录。更换图片后记得更新行为包、资源包及世界注册版本。列表和详情展示缩略图，点图放大。缺图时显示可用部分。
+需要分步生成时可用 `python tools/index_structures.py "D:/backup/world/db" - "D:/private/gallery"` 输出到新目录，再执行 `python tools/install_gallery.py D:/private/gallery dist` 装入全新构建。第二个参数也可传已有 LDMapIndex 像素哈希表用于比对。先完成公开包构建，不要发布带有私人作品的目录。更换图片后记得更新行为包、资源包及世界注册版本。列表和详情展示缩略图，点图放大。缺图时显示可用部分。
 
 输入 /mapart，按作品 ID、结构名、命名空间、空格分隔的多个关键词、宽×高或有来源的日期搜索。详情支持跨页切换。创造模式 OP 领取后，放置事件配置 load 模式、完整名称、原始尺寸、偏移 0/1/0 和初始旋转、镜像。延迟读回后发送原生 BlockActorDataPacket。请按摆放辅助先搭墙再加载，确认预览框范围不覆盖建筑。
 

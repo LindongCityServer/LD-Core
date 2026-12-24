@@ -451,21 +451,3 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
   if(p?.isValid)openDeferred(p,data.kind,data.data)
  }catch{console.warn('[Smart] invalid payload')}
 })
-
-// Only the stamp escapes this call. Drop the temporary IDs before notifying the launcher.
-function galleryIndexStamp(){
- const ids=[]
- try{
-  for(const id of world.structureManager.getWorldStructureIds()){
-   if(id.includes(':')&&!id.startsWith('minecraft:'))ids.push(id)
-  }
-  ids.sort()
-  let hash=0
-  for(const name of ids)for(let i=0;i<name.length;i++)hash=(Math.imul(hash,31)+name.charCodeAt(i))|0
-  return ids.length+'_'+(hash>>>0)
- }finally{ids.length=0}
-}
-system.runTimeout(function inspectGallery(){
- try{console.warn('[GalleryIndex] '+galleryIndexStamp())}
- catch(e){console.warn('[GalleryIndex] unavailable '+e.name)}
-},160)

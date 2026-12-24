@@ -4,7 +4,7 @@ import struct,json,zlib,hashlib,cramjam,sys,collections
 if len(sys.argv)!=4:raise SystemExit('index_structures.py DB MAP_INDEX_JSON NEW_OUTPUT_DIR')
 root,index,out=map(P,sys.argv[1:])
 if not root.is_dir() or not any(root.glob('*.ldb')):raise ValueError('No Bedrock tables')
-idx=json.loads(index.read_text('utf-8-sig'))
+idx=None if str(index)=='-' else json.loads(index.read_text('utf-8-sig'))
 out.mkdir(parents=True,exist_ok=False)
 def var(s,n):
  v=k=0
@@ -118,12 +118,11 @@ for key in sorted(live):
   extra.append([name,x,h,z,len(tiles)]);continue
  f=facing.pop();w=max(x,z)
  ordered=[tiles.get(i*h*z+j*z if x>1 else j*z+i) for j in reversed(range(h)) for i in (reversed(range(w)) if f in [2,5] else range(w))]
- missing.update(a[0] for a in ordered if a and a[0] not in idx)
+ if idx is not None:missing.update(a[0] for a in ordered if a and a[0] not in idx)
  records[name]=[w,h,f,ordered]
 print(len(records),collections.Counter(n.split(':')[0] for n in records),len(extra),extra[:4],len(missing),len(set(t[0] for r in records.values() for t in r[3] if t)))
-print('dimensions',max(r[0] for r in records.values()),max(r[1] for r in records.values()),'gaps',sum(None in r[3] for r in records.values()),'rotations',collections.Counter(t[1] for r in records.values() for t in r[3] if t))
-
 if not records:raise ValueError('No planar map structures')
+print('dimensions',max(r[0] for r in records.values()),max(r[1] for r in records.values()),'gaps',sum(None in r[3] for r in records.values()),'rotations',collections.Counter(t[1] for r in records.values() for t in r[3] if t))
 values.clear()
 needed={a[0] for w in records.values() for a in w[3] if a}
 tiles={};versions={}
