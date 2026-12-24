@@ -90,6 +90,12 @@ assert.equal(reads,1)
 assert.equal(scans.length,0)
 const hash=[...'a:cz:b'].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)
 assert.deepEqual(reports,['[GalleryIndex] 2_'+hash])
+const saved=ui.world.structureManager
+ui.world.structureManager={getWorldStructureIds:()=>Object.freeze(['minecraft:x','unqualified'])}
+assert.equal(ui.galleryIndexStamp(),'0_0')
+ui.world.structureManager={getWorldStructureIds:()=>['a:c',null]}
+assert.throws(()=>ui.galleryIndexStamp(),{name:'TypeError'})
+ui.world.structureManager=saved
 ui.console=console
 ui.system.runTimeout=timeout
 vm.runInContext('const C=copy',ui)

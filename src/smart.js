@@ -452,13 +452,20 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
  }catch{console.warn('[Smart] invalid payload')}
 })
 
-// StructureManager enumerates saved IDs, but does not expose the map pixel buffers.
+// Only the stamp escapes this call. Drop the temporary IDs before notifying the launcher.
+function galleryIndexStamp(){
+ const ids=[]
+ try{
+  for(const id of world.structureManager.getWorldStructureIds()){
+   if(id.includes(':')&&!id.startsWith('minecraft:'))ids.push(id)
+  }
+  ids.sort()
+  let hash=0
+  for(const name of ids)for(let i=0;i<name.length;i++)hash=(Math.imul(hash,31)+name.charCodeAt(i))|0
+  return ids.length+'_'+(hash>>>0)
+ }finally{ids.length=0}
+}
 system.runTimeout(function inspectGallery(){
-  try{
-   const ids=world.structureManager.getWorldStructureIds().filter(id=>id.includes(':')&&!id.startsWith('minecraft:')).sort()
-   let hash=0
-   for(const name of ids)for(let i=0;i<name.length;i++)hash=(Math.imul(hash,31)+name.charCodeAt(i))|0
-   const stamp=ids.length+'_'+(hash>>>0)
-   console.warn('[GalleryIndex] '+stamp)
-  }catch(e){console.warn('[GalleryIndex] unavailable '+e.name)}
+ try{console.warn('[GalleryIndex] '+galleryIndexStamp())}
+ catch(e){console.warn('[GalleryIndex] unavailable '+e.name)}
 },160)
