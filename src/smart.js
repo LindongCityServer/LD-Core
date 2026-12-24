@@ -453,17 +453,12 @@ system.afterEvents.scriptEventReceive.subscribe(ev=>{
 })
 
 // StructureManager enumerates saved IDs, but does not expose the map pixel buffers.
-if(typeof system.runInterval==='function'){
- let previous=''
- const inspectGallery=()=>{
+system.runTimeout(function inspectGallery(){
   try{
    const ids=world.structureManager.getWorldStructureIds().filter(id=>id.includes(':')&&!id.startsWith('minecraft:')).sort()
    let hash=0
    for(const name of ids)for(let i=0;i<name.length;i++)hash=(Math.imul(hash,31)+name.charCodeAt(i))|0
    const stamp=ids.length+'_'+(hash>>>0)
-   if(stamp!==previous){console.warn('[GalleryIndex] '+stamp);previous=stamp}
+   console.warn('[GalleryIndex] '+stamp)
   }catch(e){console.warn('[GalleryIndex] unavailable '+e.name)}
- }
- system.runTimeout(inspectGallery,160)
- system.runInterval(inspectGallery,1200)
-}
+},160)

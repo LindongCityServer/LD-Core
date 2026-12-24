@@ -263,7 +263,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 索引器读取 CURRENT、MANIFEST、有效表和写入日志，按序列号处理覆盖与删除。独立图片日期由 dates.json 按完整结构名提供 fileCreated、fileDate。数据库文件时间不作为作品日期。仅收录带地图 UUID 且朝向一致的平面结构。缺失像素时保留检索记录并提示。
 
-把 previews 和 images16.json 放入 mods/LDCore-MapArt/。更新时先替换像素文件，再原子替换目录 JSON，最后更新 images16.json.version 文本。下一次检索会重载。行为包在世界启动后和每分钟检查一次原生结构名列表，集合变更时输出 GalleryIndex 标记。文件读取与像素拼接由本地启动器执行，公开包不包含本服目录或启动器。
+把 previews 和 images16.json 放入 mods/LDCore-MapArt/。更新时先替换像素文件，再原子替换目录 JSON，最后更新 images16.json.version 文本。下一次检索会重载。请在开服前加入地图画。行为包在启动后延迟 160 tick 扫描一次原生结构名列表，输出 GalleryIndex 标记。运行期间不再扫描，新增结构在下次启动时识别。文件读取与像素拼接由本地启动器执行，公开包不包含本服目录或启动器。
 
 在本地构建后执行 `python tools/install_gallery.py D:/private/gallery dist`，把目录、手持预览及缩略图装入全新的本地构建目录。先完成公开包构建，再执行此步骤。不要发布带有私人作品的目录。更换图片后记得更新行为包、资源包及世界注册版本。列表和详情展示缩略图，点图放大。缺图时显示可用部分。
 
