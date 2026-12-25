@@ -254,11 +254,7 @@ registerPage('work',({s,a,form,p,go,row,b,ret,text,again,once})=>{
  if(m.missing)text('原图缺少 '+m.missing+' 张地图，仅显示已保存部分。')
  const img=m.staticImage===false?'':'map_'+m.id
  if(assets.includes(img))drawImage(form,img,0.65,once(()=>go('preview',{title:m.name,img})))
- if(a.creative&&m.preview&&/^[a-z0-9_-]{1,48}$/.test(m.id))row(b('手持预览（需空手）',()=>{
-  if(!command(p,'mapart preview '+m.id)){a.msg='请空出主手，并使用创造模式。';again()}
-  else system.runTimeout(()=>{if(p.isValid&&s.stack.at(-1)===a&&!opened.has(p.name)&&!tpActive.has(p.name))again()},175)
- },null,!a.creative))
- else if(!assets.includes(img))text(m.structure?'原图像素不完整，暂无缩略图。':C.previewMissing)
+ else text(m.structure?'原图像素不完整，暂无缩略图。':C.previewMissing)
  if(m.width&&m.height)text(T('artPixels',m))
  if(!a.creative)text(C.artNote)
  if(a.msg)text(a.msg)

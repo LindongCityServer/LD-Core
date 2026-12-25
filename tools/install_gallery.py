@@ -35,7 +35,7 @@ def install(source, build, *, update=False):
     if not records or (not update and ((mod / 'images16.json').exists() or 'map_s' in prefix)):
         raise ValueError('Use a nonempty gallery and a clean local build')
     ids = set()
-    for key, _, _, _, _, _, complete, image, missing in records:
+    for key, _, _, _, _, _, _, image, _ in records:
         if not re.fullmatch(r's[0-9a-f]{16}', key) or key in ids:
             raise ValueError('Invalid gallery ID')
         ids.add(key)
@@ -43,9 +43,6 @@ def install(source, build, *, update=False):
             names.append('map_' + key)
             png = names[-1] + '.png'
             files.append((source / 'thumbnails' / png, textures / png))
-        if complete:
-            pal = key + '.pal'
-            files.append((source / 'previews' / pal, mod / 'previews' / pal))
     for src, dst in files:
         if not src.is_file() or not src.stat().st_size or (dst.exists() and not update):
             raise ValueError(f'Check {src} and {dst}')

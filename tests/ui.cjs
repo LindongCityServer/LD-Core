@@ -114,24 +114,9 @@ function testUI(){
 }
 function extraTests(){
  const info={maps:[{id:'test'}],textures:fs.readdirSync('dist/resource_packs/SmartLindong/textures/smart').map(name=>({name}))}
- const runtime=vm.createContext({BinaryStream:class{
-  writeBytes(v){this.data=v;return true}
-  getData(){return this.data}
-  getReadPointer(){return this.data.byteLength}
-  createPacket(id){return {getId:()=>id,getName:()=>'mock',write:b=>b.writeBytes(this.data)}}
- }})
- vm.runInContext(src('src/preview.js'),runtime)
- for(const art of info.maps.filter(m=>!m.public)){
-  const raw=Buffer.from(Array.from({length:17152},(_,i)=>i%256)).toString('base64')
-  const bytes=Buffer.from(raw,'base64'),colors=runtime.palette(raw)
-  assert.equal(colors.length,16384)
-  for(let i=0;i<colors.length;i++)assert.equal(colors[i],bytes.readUIntLE(3*bytes[768+i],3))
-  assert.equal(vm.runInContext("make",runtime)(1773400099123456,colors).getId(),67)
-  assert(!info.textures.some(t=>t.name==='map_'+art.id+'.png'))
- }
- assert.throws(()=>runtime.palette('bad'))
- assert.throws(()=>runtime.preview({},{ready:true}),/管理员/)
- console.log('PASS synthetic map data, palette decode, mock stream, default disabled')
+ assert(!info.textures.some(t=>t.name==='map_test.png'))
+ assert(!src('src/smart.js').includes('mapart preview'))
+ assert(!src('dist/mods/LDCore-MapArt/index.js').includes('createPacket(67)'))
  let f,reply,confirm,blocked=false,jumps=0,denied=0
  const pl={name:'tester',realName:'',pos:{dimid:0,x:100,z:100,y:65},blockPos:{dimid:0,x:100,z:100,y:65},gameMode:1,isFlying:true,tell(){denied++}}
  const cfg={enabled:true,landings:{t:{x:3,z:4,dimid:0,y:65,skyY:104}},floorBlocks:['stone']}

@@ -149,13 +149,9 @@ for file in tables:
 print('verified pixel tiles',len(tiles),len(needed),flush=True)
 
 from PIL import Image
-import base64
-def b64(v):return base64.b64encode(v).decode('ascii')
-dest=out/'previews'
-dest.mkdir()
 thumbs=out/'thumbnails'
 thumbs.mkdir()
-data=[];files=set()
+data=[]
 for name,(w,h,f,ordered) in records.items():
  key='s'+hashlib.sha256(name.encode()).hexdigest()[:16]
  n=sum(a is not None for a in ordered)
@@ -174,10 +170,5 @@ for name,(w,h,f,ordered) in records.items():
  bg.paste(im,((128-im.width)//2,(128-im.height)//2),im)
  q=bg.quantize(128,dither=Image.Dither.NONE)
  q.save(thumbs/('map_'+key+'.png'))
- if not ok:continue
- raw=bytes(q.getpalette()).ljust(768,b'\0')+q.tobytes()
- assert len(raw)==17152
- (dest/(key+'.pal')).write_text(b64(raw),encoding='ascii')
- files.add(key)
-print('previews',len(files),'total',len(data),'missing examples',[d[1] for d in data if not d[6]][:6])
+print('thumbnails',sum(d[7] for d in data),'total',len(data),'missing examples',[d[1] for d in data if not d[6]][:6])
 (out/'images16.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')

@@ -21,11 +21,11 @@ function createMapArt(mc, conf) {
   const next=File.exists(stamp)?File.readFrom(stamp):'initial'
   if(next===generation)return
   const fresh=new Map()
-  for(const [id,structure,cols,rows,facing,total,hasImage,staticImage=true,missing=0] of JSON.parse(File.readFrom(dbPath))){
+  for(const [id,structure,cols,rows,facing,total,,staticImage=true,missing=0] of JSON.parse(File.readFrom(dbPath))){
    const name=structure.slice(structure.indexOf(':')+1)
    const d=dates[structure]||(structure==='ldcore:mapart_btkms'?dates.btkms:null)||{}
    const key=[id,name,structure,cols+'x'+rows,d.fileCreated,d.fileDate,d.alias||''].join(' ').normalize('NFKC').toLowerCase()
-   fresh.set(id,{id,structure,cols,rows,facing,total,name,staticImage,missing,ready:true,public:false,preview:!!hasImage&&previewOn,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
+   fresh.set(id,{id,structure,cols,rows,facing,total,name,staticImage,missing,ready:true,public:false,area:'',tags:[],key:key+' '+key.replace(/-/g,''),...d})
   }
   structures.clear()
   for(const [id,w] of fresh)structures.set(id,w)
@@ -154,10 +154,10 @@ function createMapArt(mc, conf) {
   if(!p)throw Error('仅供游戏内玩家使用。');
   refreshGallery()
   if(action==='walls')return browse(p,key);
-  if(action==='info'||action==='claim'||action==='preview'){
+  if(action==='info'||action==='claim'){
    const w=pool.get(clean(key))||(op(p)&&structures.get(clean(key)));
    if(!w||!visible(p,w))throw Error('未找到作品。');
-   return action==='preview'?preview(p,w):action==='claim'?claim(p,w):detail(w);
+   return action==='claim'?claim(p,w):detail(w);
   }
   if(!['all','search','area','tag'].includes(action)||((action!=='all')&&!clean(key)))throw Error('请输入有效筛选值。');
   return find(p,action,key).slice(0,20).map(label).join('\n')||'没有符合条件的作品。';
@@ -193,7 +193,7 @@ function createMapArt(mc, conf) {
   try{catalog=JSON.parse(File.readFrom('mods/LDMapIndex/images.json'))||{}}catch{}
   const works=find(p,'all','').map(({id,name,area,tags,aliases,rows,cols,ready,createdAt,source})=>({
    id,name,area,tags,aliases:aliases||[],rows,cols,ready,date:typeof createdAt==='string'?createdAt.slice(0,10):dates[id]?.fileDate||'',...dates[id],x:source?.x,y:source?.y,z:source?.z,
-   preview:previewOn&&op(p)&&p.gameMode===1&&File.exists('mods/LDCore-MapArt/previews/'+id+'.pal'),facing:source?.facing,width:catalog[id]?.width,height:catalog[id]?.height
+   facing:source?.facing,width:catalog[id]?.width,height:catalog[id]?.height
   }));
   const creative=op(p)&&p.gameMode===1;
   logger.info('open visible='+works.length+' op='+op(p)+' creative='+creative);
@@ -213,7 +213,7 @@ if(typeof mc!=='undefined')mc.listen('onServerStarted',()=>{
   const cfg=JSON.parse(raw);if(cfg.enabled!==true)return;
   const app=createMapArt(mc,cfg);
   const c=mc.newCommand('mapart','检索地图画',PermType.Any);
-  c.setEnum('LDMapArtAction',['search','area','tag','info','claim','preview','all','classic','walls']);
+  c.setEnum('LDMapArtAction',['search','area','tag','info','claim','all','classic','walls']);
   c.mandatory('action',ParamType.Enum,'LDMapArtAction');
   c.mandatory('query',ParamType.RawText);
   c.overload([]);c.overload(['action']);c.overload(['action','query']);

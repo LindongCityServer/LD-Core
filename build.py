@@ -50,8 +50,7 @@ s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[Strin
  }""")
 put(mods/'LDTitle/index.js',s)
 s=src('LDCore-MapArt')
-put(mods/'LDCore-MapArt/preview.flag','enabled')
-put(mods/'LDCore-MapArt/index.js',read(P('src/preview.js'))+'\n'+s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date")+'\n'+helper)
+put(mods/'LDCore-MapArt/index.js',s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date")+'\n'+helper)
 if args.tp:
  s=read(args.tp)
  if sha(s.encode())!='260ffea761ed2c6a39522e1483192f05ddc9d27dc5ab1ee95a57d8f23179f58c':

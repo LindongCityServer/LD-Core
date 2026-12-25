@@ -265,7 +265,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
     python tools/prestart_gallery.py "D:/BDS" --start bedrock_server_mod.exe
 
-工具读取 level-name 对应世界的 db，生成临时目录，检查数据库文件是否发生变化，校验预览和缩略图后更新本地构建。不要与存档写入或另一份生成任务并行运行。重复运行会更新同名图片和目录，未收录的旧文件不再列出。无平面地图画或生成失败时检查错误并修复后再启动。独立构建可用 `python tools/prestart_gallery.py dist --db "D:/backup/world/db"`，此模式不启动服务。
+工具读取 level-name 对应世界的 db，生成临时目录，检查数据库文件是否发生变化，校验缩略图后更新本地构建。不要与存档写入或另一份生成任务并行运行。重复运行会更新同名图片和目录，未收录的旧文件不再列出。无平面地图画或生成失败时检查错误并修复后再启动。独立构建可用 `python tools/prestart_gallery.py dist --db "D:/backup/world/db"`，此模式不启动服务。
 
 索引器读取 CURRENT、MANIFEST、有效表和写入日志，按序列号处理覆盖与删除。独立图片日期由 dates.json 按完整结构名提供 fileCreated、fileDate。数据库文件时间不作为作品日期。仅收录带地图 UUID 且朝向一致的平面结构。缺失像素时保留检索记录并提示。
 
@@ -273,9 +273,8 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 需要分步生成时可用 `python tools/index_structures.py "D:/backup/world/db" - "D:/private/gallery"` 输出到新目录，再执行 `python tools/install_gallery.py D:/private/gallery dist` 装入全新构建。第二个参数也可传已有 LDMapIndex 像素哈希表用于比对。先完成公开包构建，不要发布带有私人作品的目录。更换图片后记得更新行为包、资源包及世界注册版本。列表和详情展示缩略图，点图放大。缺图时显示可用部分。
 
-输入 /mapart，按作品 ID、结构名、命名空间、空格分隔的多个关键词、宽×高或有来源的日期搜索。详情支持跨页切换。创造模式 OP 领取后，放置事件配置 load 模式、完整名称、原始尺寸、偏移 0/1/0 和初始旋转、镜像。延迟读回后发送原生 BlockActorDataPacket。请按摆放辅助先搭墙再加载，确认预览框范围不覆盖建筑。
+输入 /mapart，按作品 ID、结构名、命名空间、空格分隔的多个关键词、宽×高或有来源的日期搜索。详情支持跨页切换，点击缩略图可放大查看。DDUI 静态图片依赖资源包，请勿将受限作品放入公共资源包。创造模式 OP 领取后，放置事件配置 load 模式、完整名称、原始尺寸、偏移 0/1/0 和初始旋转、镜像。延迟读回后发送原生 BlockActorDataPacket。请按摆放辅助先搭墙再加载，确认预览框范围不覆盖建筑。
 
-手持预览仅适用于 26.60.6，默认开启。创造模式管理员可在配有完整像素的作品详情中操作，使用空主手查看，约 8 秒后回收。临时地图回收和放置后的实际加载仍需真人验证。DDUI 内静态图片依赖资源包，请勿将受限作品放入公共资源包。
 
 ## 开发与验证
 
@@ -286,7 +285,6 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 | `src/smart.js`、`src/tp-ui.js` | 页面注册、导航、会话隔离、表单与回调 |
 | `src/core.js`、`src/public-data.js` | 公告状态、消息分片和异步缓存 |
 | `src/places.js`、`src/tpa.js` | 地点校验和玩家传送请求 |
-| `src/preview.js` | 实验性手持地图预览 |
 | `textures/` | 22 张固定 PNG，合计约 115 KiB，构建上限 150 KiB |
 | `tests/` | 模拟 BDS、DDUI 和数据源的离线测试 |
 | `examples/` | 无玩家记录的首次配置 |
