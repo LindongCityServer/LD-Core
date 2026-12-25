@@ -139,9 +139,24 @@ registerPage('changelog',({form,line,text,row,ret})=>{
  }
  row(ret)
 })
-for(const key of ['profile','myTitle'])registerPage(key,({s,p,a,text,row,b,ret,go,run})=>{
- text(p.name);text(T('titleState',{role:a.role&&!a.hidden?a.role:C.hidden}))
- row(ret,key==='profile'?b('myTitle',()=>go('myTitle',{role:a.role,hidden:a.hidden})):b(a.hidden?'wear':'removeTitle',()=>run('ldcore '+(a.hidden?'wear':'hide')),null,!a.role))
+registerPage('profile',({p,a,form,text,row,b,ret,again})=>{
+ const visible=new ObservableBoolean(!a.hidden,{clientWritable:true})
+ const input=new ObservableString(a.custom||'',{clientWritable:true})
+ text(p.name)
+ form.toggle(C.titleVisible,visible)
+ form.textField(C.titleCustom,input)
+ text(a.base?T('titleFallback',{role:a.base}):C.titleEmpty)
+ text(C.titleHint)
+ if(a.error)text(a.error)
+ row(ret,b('ok',()=>{
+  const value=input.getData().trim()
+  a.hidden=!visible.getData();a.custom=value
+  let hex=''
+  for(let i=0;i<value.length&&i<32;i++)hex+=value.charCodeAt(i).toString(16).padStart(4,'0')
+  if(value.length>32||!command(p,'ldcore title_'+(a.hidden?'0':'1')+'_'+hex)){
+   a.error=C.titleInvalid;again()
+  }
+ }))
 })
 // The approved prototype uses a session-only test wallet. No external payments.
 for(const key of ['passHub','cardList','issue','pay','ledger','cardDetail','confirmWallet'])registerPage(key,({s,a,b,row,text,ret,go,again,back})=>{
@@ -390,9 +405,8 @@ function openSmart(p,kind,data){
  if(kind==='yct')return root(s,'yct')
  if(kind==='art'){data.title=C.artTitle;if(s.stack.at(-1)?.k!=='main')s.stack=[];return push(s,'art',data)}
  if(kind==='profile'){
-  if(top?.k==='myTitle')s.stack.pop()
-  if(s.stack.at(-1)?.k==='profile')s.stack.pop()
-  push(s,'profile',{role:data.title,hidden:data.hidden});return
+  if(top?.k==='profile')s.stack.pop()
+  push(s,'profile',{base:data.base,custom:data.custom,hidden:data.hidden});return
  }
  if(kind==='join'||kind==='detail'){
   if(kind==='join')s.stack=[]

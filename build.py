@@ -42,13 +42,10 @@ s=replace(s,"if(args.action==='mute'||args.action==='unmute'){","""if(publicOn&&
                       return smartMute(origin.player,off)?out.success(off?C.muted:C.resumed):out.error(C.savingError)
                     }""")
 s=replace(s,'function join(p){','function join(p){\n    if(!ldCheckJoin(p))return false;')
-put(mods/'LDCore/index.js',copy+read(P('src/xbox-join.js'))+'\n'+adapt_names(s)+'\n'+smart)
+titles=read(P('src/title.js'))
+put(mods/'LDCore/index.js',copy+titles+read(P('src/xbox-join.js'))+'\n'+adapt_names(s)+'\n'+smart)
 put(mods/'LDCore/state/.keep','')
-s=replace(src('LDTitle'),'const r=roles[String(p.xuid)];',"""const r=roles[String(p.xuid)];
- if(r&&/^[1-9][0-9]{5,19}$/.test(String(p.xuid))){
-  try{if(JSON.parse(File.readFrom('mods/LDCore/state/'+p.xuid+'.json'))?.title?.hidden)return}catch{}
- }""")
-put(mods/'LDTitle/index.js',s)
+put(mods/'LDTitle/index.js',helper+'\n'+titles+src('LDTitle'))
 s=src('LDCore-MapArt')
 put(mods/'LDCore-MapArt/index.js',s+'\nlet smartSeq=0\n'+smart[smart.index('function smartSend('):smart.index('let smartSeq=0')].replace("const id=Date","const id='a'+Date")+'\n'+helper)
 if args.tp:

@@ -40,7 +40,7 @@ const ctx=vm.createContext({
 const exec=s=>vm.runInContext(s,ctx)
 function user(n){return {realName:n,xuid:'123456'+n,isSimulatedPlayer:()=>false}}
 ctx.alice=user('1');ctx.bob=user('2')
-exec(src('src/core.js'));hooks.onServerStarted()
+exec(src('src/title.js'));exec(src('src/core.js'));hooks.onServerStarted()
 exec("smartInfo(alice,'join');smartInfo(alice,'join')")
 const readPacket=()=>{
  const records=bridge.splice(0).map(x=>{assert.ok(x.length<1800);assert.ok(x.startsWith('scriptevent ldcore:view '));return x.split(' ')[2].split(':')})
@@ -141,8 +141,15 @@ async function moreUI(){
  const check=k=>assert.equal(ui.session(p).stack.at(-1).k,k)
  const recv=(id,message,sourceType=1)=>events.recv.forEach(fn=>fn({id,message,sourceType}))
  const s=ui.session(p)
- root('profile',{role:'测试',hidden:false});click('myTitle');click('removeTitle');assert.equal(commands.pop(),'ldcore hide')
- root('myTitle',{role:'测试',hidden:true});click('wear');assert.equal(commands.pop(),'ldcore wear')
+ show('profile',{base:'测试',hidden:false})
+ const inputs=shown.get(p).inputs
+ assert.deepEqual(inputs.map(val),[true,''])
+ inputs[0].setData(false);inputs[1].setData('&b临东')
+ click('ok');assert.equal(commands.pop(),'ldcore title_0_002600624e344e1c')
+ show('profile',{custom:'&b临东',hidden:true})
+ assert.deepEqual(shown.get(p).inputs.map(val),[false,'&b临东'])
+ shown.get(p).inputs[0].setData(true);shown.get(p).inputs[1].setData('')
+ click('ok');assert.equal(commands.pop(),'ldcore title_1_')
  root('coreSettings');click('tpPrefs');assert.equal(commands.pop(),'tps gui setting')
  root('coreSettings');click('noticePrefs');assert.equal(commands.pop(),'ldcore noticePrefs')
  show('noticePrefs',{items:[{...item}],available:true});click('mute');assert.equal(commands.pop(),'ldcore mute_'+item.token);click('unmute');assert.equal(commands.pop(),'ldcore unmute_'+item.token)

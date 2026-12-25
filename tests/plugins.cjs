@@ -32,6 +32,22 @@ test('LDCore join, duplicate, simulated, manual, mute/unmute, classic, reload pe
  e.files['mods/LDTitle/roles.json']=JSON.stringify({[p.xuid]:{title:'测试',opOnly:false}})
  assert(e.run(p,'ldcore','hide'));assert.equal(p.display,'one');e.emit('onLeft',p)
  assert(e.run(p,'ldcore','wear'));assert.equal(p.display,'[测试] one')
+ const save=(text,on=1)=>e.run(p,'ldcore','title_'+on+'_'+Buffer.from(text,'utf16le').swap16().toString('hex'))
+ const sent=[]
+ e.mc.broadcast=(text,type)=>{sent.push([text,type]);return true}
+ const chat=text=>e.events.onChat[0](p,text)
+ assert(save('&b临东'));assert.equal(p.display,'[§b临东§r] one')
+ assert.equal(e.messages.at(-1),'设置已保存。 '+p.display)
+ assert.equal(chat('你好'),false)
+ assert.deepEqual(sent,[['<[§b临东§r] one> 你好',0]])
+ assert.equal(chat('/tell two test'),undefined)
+ assert(save('§a临东',0));assert.equal(p.display,'one')
+ assert.equal(chat('隐藏'),undefined);assert.equal(sent.length,1)
+ e.emit('onLeft',p);assert(e.run(p,'ldcore','wear'));assert.equal(p.display,'[§a临东§r] one')
+ for(const bad of ['§x','§a','&c管理员','a\nb','x'.repeat(33)])assert.equal(save(bad),false)
+ assert(save(''));assert.equal(p.display,'[测试] one')
+ delete e.files['mods/LDTitle/roles.json']
+ assert(save('自定义'));assert.equal(p.display,'[自定义] one')
  assert.deepEqual(e.errors,[])
 })
 test('LDTitle join hidden, role and OP gate',()=>{
@@ -39,6 +55,7 @@ test('LDTitle join hidden, role and OP gate',()=>{
  e.files['mods/LDTitle/roles.json']=JSON.stringify({[p.xuid]:{title:'测试',opOnly:true}})
  e.eval(read('dist/mods/LDTitle/index.js'));e.emit('onJoin',p);assert(!p.display)
  p.isOP=()=>true;e.files[f]='{"title":{"hidden":true}}';e.emit('onJoin',p);assert(!p.display)
+ e.files[f]='{"title":{"custom":"§6旧称号"}}';e.emit('onJoin',p);assert.equal(p.display,'[§6旧称号§r] one')
  e.files[f]='{}';e.emit('onJoin',p);assert.equal(p.display,'[测试] one')
 })
 test('MapArt production module with 78 frames and classic callbacks',()=>{

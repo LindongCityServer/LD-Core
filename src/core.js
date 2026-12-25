@@ -17,8 +17,7 @@ function smartUser(p){
  let s=smartSessions.get(key)
  const x=String(p.xuid||'')
  if(!s||s.x!==x){
-  const local=Array.from(key).map(c=>c.codePointAt(0).toString(16)).join('-')
-  const file=/^[1-9]\d{5,19}$/.test(x)?'mods/LDCore/state/'+x+'.json':!x?'mods/LDCore/state/offline-'+local+'.json':null
+  const file=titleStateFile(p)
   s={x,file,data:file?readSmart(file,{}):{},last:0}
   smartSessions.set(key,s)
  }
@@ -103,6 +102,16 @@ function smartJoin(p){
  }
  setTimeout(poll,2500);return true
 }
+// Only ordinary public player chat. Commands and untitled messages stay native.
+mc.listen('onChat',(p,message)=>{
+ if(p.isSimulatedPlayer()||typeof message!=='string'||!message||message.startsWith('/'))return
+ const s=smartUser(p)
+ if(s.data.title?.hidden)return
+ const roles=readSmart('mods/LDTitle/roles.json',{})
+ const {name}=playerTitle(p,s.data.title,roles)
+ if(name===ldPlayerName(p))return
+ if(mc.broadcast('<'+name+'> '+message,0)!==false)return false
+})
 mc.listen('onLeft',p=>smartSessions.delete(ldPlayerName(p)))
 mc.listen('onServerStarted',()=>{
  const cmd=mc.newCommand('ldcore','智慧临东',PermType.Any)
@@ -113,18 +122,28 @@ mc.listen('onServerStarted',()=>{
   if(!p)return out.error('此命令仅限玩家执行！')
   try{
    const a=args.action||'main'
-   if(!/^[a-zA-Z0-9_]{1,110}$/.test(a))return out.error('invalid')
+   if(!/^[a-zA-Z0-9_]{1,140}$/.test(a))return out.error('invalid')
    const [kind,token,n]=a.split('_'),s=smartUser(p)
    const ok=()=>out.success('')
    if(['main','wallet','yct'].includes(kind))return smartSend(p,kind,{})?ok():out.error('DDUI')
-   if(kind==='profile'||kind==='hide'||kind==='wear'){
-    const role=/^[1-9]\d{5,19}$/.test(s.x)&&readSmart('mods/LDTitle/roles.json',{})[s.x]
-    const title=role&&(!role.opOnly||p.isOP())?role.title:''
+   if(['profile','hide','wear','title'].includes(kind)){
+    const roles=readSmart('mods/LDTitle/roles.json',{})
     if(kind!=='profile'){
-     if(!title||!smartSave(s,'title',{hidden:kind==='hide'}))return out.error('未保存，请稍后重试。')
-     p.rename(kind==='hide'?ldPlayerName(p):'['+title+'] '+ldPlayerName(p))
+     const patch={hidden:kind==='hide'}
+     if(kind==='title'){
+      if(!/^title_[01]_(?:[0-9a-f]{4}){0,32}$/.test(a))return out.error('invalid')
+      patch.hidden=token==='0'
+      patch.custom=n.replace(/..../g,h=>String.fromCharCode(parseInt(h,16))).trim()
+      if(patch.custom&&!allowedTitle(p,patch.custom,roles))return out.error(C.titleInvalid)
+     }
+     if(!s.file||!smartSave(s,'title',patch))return out.error(C.savingError)
     }
-    return smartSend(p,'profile',{title,hidden:!!s.data.title?.hidden})?ok():out.error('DDUI')
+    const {base,custom,name}=playerTitle(p,s.data.title,roles)
+    if(kind!=='profile'){
+     p.rename(name)
+     p.tell(C.saved+' '+name)
+    }
+    return smartSend(p,'profile',{base,custom,hidden:!!s.data.title?.hidden})?ok():out.error('DDUI')
    }
    if(kind==='refresh'){
     if(publicOn&&!File.exists(smartDir+'refresh'))File.writeTo(smartDir+'refresh','1')

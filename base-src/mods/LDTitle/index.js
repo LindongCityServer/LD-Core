@@ -1,15 +1,18 @@
 const path='mods/LDTitle/roles.json';
 const roles=JSON.parse(File.readFrom(path));
 function good(xuid,title){
- return /^[1-9][0-9]{5,19}$/.test(xuid)&&typeof title==='string'&&title.length>0&&title.length<=32&&!/[§\x00-\x1f]/.test(title);
+ return /^[1-9][0-9]{5,19}$/.test(xuid)&&validTitle(title);
 }
 for(const [id,r] of Object.entries(roles)){
  if(!good(id,r.title)||typeof r.opOnly!=='boolean')throw Error('invalid title record');
 }
 function decorate(p){
  if(p.isSimulatedPlayer())return;
- const r=roles[String(p.xuid)];
- if(r&&(!r.opOnly||p.isOP()))p.rename('['+r.title+'] '+p.realName);
+ let state
+ const file=titleStateFile(p)
+ if(file)try{state=JSON.parse(File.readFrom(file))?.title}catch{}
+ const {name}=playerTitle(p,state,roles)
+ if(name!==ldPlayerName(p))p.rename(name)
 }
 mc.listen('onJoin',decorate);
 mc.listen('onServerStarted',()=>{
