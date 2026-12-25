@@ -128,6 +128,9 @@ if args.tp:
   put(mods/'TpSystem/index.js',helper+'\n'+adapt_names(s))
 
  adapt_tp(s)
+bridge=mods/'LDPassBridge'
+put(bridge/'index.js',read(P('src/ldpass.js')))
+dump(bridge/'manifest.json',dict(name='LDPassBridge',entry='index.js',version='0.2.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
 node=mods/'LDPublicData'
 put(node/'index.js',read(P('src/public-data.js'))+'\n'+read(P('src/xbox-sync.js')))
 dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
@@ -158,6 +161,7 @@ extra=set(i for i in out.rglob('*') if i.is_file())-written
 if extra:raise ValueError('Unexpected files in dist, move existing output aside: '+str(extra))
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
+subprocess.run(['node','tests/ldpass.cjs'],check=True)
 subprocess.run(['node','tests/xbox.cjs'],check=True)
 name='LD-Core-'+version+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:

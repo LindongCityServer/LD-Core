@@ -13,3 +13,5 @@ permits.json
 permits.json.next
 roster.json
 require-xbox.flag
+**/LDPassBridge/private.json
+**/LDPassBridge/state/

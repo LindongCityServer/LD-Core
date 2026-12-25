@@ -93,8 +93,8 @@ function testUI(){
  assert.deepEqual(shown.get(p).buttons.map(x=>x.label),['yct','passHub','tp','art','profile','coreSettings'].map(k=>C[k]))
  click('coreSettings');click('about');click('changelog');click('back');click('back');click('back')
  assert.equal(shown.get(q).title,C.main)
- click('passHub');click('issue');click('take');click('take',true);click('back');click('pay');click('previewPay');click('confirm',true)
- assert.equal(ui.session(p).wallet.points,8);assert.equal(ui.session(q).wallet.points,10)
+ click('passHub');assert.equal(commands.pop(),'ldpass wallet')
+ assert(!('wallet' in ui.session(p)))
  show('main');click('yct');click('news');assert.equal(commands.pop(),'ldcore news')
  show('news',{available:true,items:[item]});click('history');assert.equal(commands.pop(),'ldcore history')
  show('detail',first.data);flush();assert(!shown.get(p).text.join('').includes('§'));click('next')
@@ -155,11 +155,15 @@ async function moreUI(){
  show('noticePrefs',{items:[{...item}],available:true});click('mute');assert.equal(commands.pop(),'ldcore mute_'+item.token);click('unmute');assert.equal(commands.pop(),'ldcore unmute_'+item.token)
  root('yct')
  for(const k of ['traffic','navTo','lookup']){root('yct');click(k);assert.equal(commands.pop(),'ldplace '+k)}
- root('passHub');click('pay');click('previewPay');click('cancel');assert.equal(s.wallet.points,8)
- for(let i=0;i<4;i++){root('pay');click('previewPay');click('confirm',true)}
- assert.equal(s.wallet.points,0);root('pay');assert(shown.get(p).text.includes(C.poor))
- root('cardList');click('ticket');click('ledger');check('ledger')
- console.log('PASS profile, settings, title toggle, mute/restore, transit actions, payment cancel, insufficient funds')
+ const card={title:'交通卡',balanceValue:'10.50',frozenValue:'1',status:'Active',benefitType:'amount'}
+ const data={token:'0123456789abcdef',current:0,cards:[card,{...card,title:'月票'}],claim:true,history:{page:0,more:true,entries:[{change:'-2',after:'10.50',reason:'use',at:'2026-12-01T02:01:00Z'}]}}
+ show('passHub',data);assert(shown.get(p).text.some(t=>t.includes('10.50')))
+ assert.equal(shown.get(p).inputs.length,2)
+ shown.get(p).inputs[0].setData(1);flush();assert.equal(commands.pop(),'ldpass card_'+data.token+'_1')
+ show('passHub',data);click('next');assert.equal(commands.pop(),'ldpass page_'+data.token+'_1')
+ show('passHub',{...data,cards:[]});click('领卡',true);assert.equal(commands.pop(),'ldpass claim_'+data.token)
+ show('passHub',{unbound:true,token:data.token});click('绑定账号');assert.equal(commands.pop(),'ldpass bind_'+data.token)
+ console.log('PASS wallet dropdown, balances, history, claim and binding')
  const news=Array.from({length:7},(_,i)=>({...item,title:'新闻'+i}))
  root('history',{available:true,items:news});click('next');click('prev');shown.get(p).inputs[0].setData('新闻6');click('新闻6');assert.equal(commands.pop(),'ldcore detail_'+item.token)
  show('news',{available:true,items:[]});assert(shown.get(p).text.includes(C.emptyNews))
