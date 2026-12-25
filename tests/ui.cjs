@@ -40,7 +40,7 @@ const ctx=vm.createContext({
 const exec=s=>vm.runInContext(s,ctx)
 function user(n){return {realName:n,xuid:'123456'+n,isSimulatedPlayer:()=>false}}
 ctx.alice=user('1');ctx.bob=user('2')
-exec(src('src/title.js'));exec(src('src/core.js'));hooks.onServerStarted()
+exec(src('src/colour.js'));exec(src('src/title.js'));exec(src('src/core.js'));hooks.onServerStarted()
 exec("smartInfo(alice,'join');smartInfo(alice,'join')")
 const readPacket=()=>{
  const records=bridge.splice(0).map(x=>{assert.ok(x.length<1800);assert.ok(x.startsWith('scriptevent ldcore:view '));return x.split(' ')[2].split(':')})
@@ -228,6 +228,18 @@ async function tests(){
  extraTests()
 
  await dataTests();testUI();await moreUI();await testDelayedClose()
+ const coloured=ui.tpOpen({id:'c1',name:p.name,f:{title:'&b家园',content:'§a家园\n坐标',kind:'simple',buttons:['原点','&6临东'],fields:[]}})
+ assert.equal(shown.get(p).title,'§b家园§r')
+ assert.equal(shown.get(p).text[0],'§a家园§r\n坐标')
+ click('§6临东§r');await coloured;flush();assert.equal(commands.pop(),'tps reply c1_0031')
+ const warp=ui.tpOpen({id:'c2',name:p.name,f:{title:'公共地点',smart:'warp',kind:'simple',content:'',buttons:['原点','&a临§b东','返回'],fields:[]}})
+ shown.get(p).inputs[0].setData('临东')
+ click('§a临§b东§r');await warp;flush();assert.equal(commands.pop(),'tps reply c2_0031')
+ const rename=ui.tpOpen({id:'c3',name:p.name,f:{smart:'rename',buttons:[],kind:'custom',title:'',content:'',fields:[{type:'text',label:'名称',value:'&b家园'}]}})
+ assert.equal(shown.get(p).inputs[0].getData(),'&b家园')
+ click('rename');await rename;flush()
+ assert.equal(commands.pop(),'tps reply c3_'+Buffer.from('["&b家园"]','utf16le').swap16().toString('hex'))
+ console.log('PASS teleport colours, search, original indices and editable colour codes')
  const tp=ui.tpOpen({id:'d1',name:p.name,f:{title:'菜单',content:'',kind:'simple',smart:'tp',commands:['tps gui home','tps gui warp'],buttons:['家园传送','公共传送'],fields:[]}})
  click('warp',true);await tp;flush();assert.equal(commands.pop(),'tps reply d1_0031')
  const modal=ui.tpOpen({id:'d2',name:p.name,f:{title:'确认',content:'test',kind:'modal',buttons:['确认','取消'],fields:[]}})

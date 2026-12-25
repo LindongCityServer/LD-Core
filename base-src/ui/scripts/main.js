@@ -110,7 +110,7 @@ async function tpOpen({id,name,f}){
  let page=0;
  const limit=10;
  while(p.isValid){
-  const form=new CustomForm(p,f.smart==='route'?safe(f.records?.title||'线路详情'):C[f.smart]||f.title.trim()||'临东传送');
+  const form=new CustomForm(p,f.smart==='route'?tpColour(f.records?.title||'线路详情'):C[f.smart]||tpColour(f.title.trim())||'临东传送');
   tpActive.set(name,form);
   system.runTimeout(()=>{if(tpActive.get(name)===form)tpClose(name)},6000)
   let result=null,move=0,done=false;
@@ -119,23 +119,24 @@ async function tpOpen({id,name,f}){
    done=true;result=value;move=step;follow=after;form.close()
   }
   if(f.content.trim()&&!['home','warp','tp'].includes(f.smart)){
-   const lines=safe(f.content).split('\n').filter(Boolean)
+   const lines=tpColour(f.content).split('\n').filter(Boolean)
    if(f.smart==='route'&&lines.length>=3&&lines[0].startsWith('起点')){
     form.label(lines.slice(0,3).join('\n'));form.divider()
     form.label(lines.slice(3).join('\n'))
    }else if(f.smart==='poi'){
     form.label(lines.shift());form.divider();for(const line of lines)form.label(line);form.spacer()
-   }else form.label(safe(f.content))
+   }else form.label(lines.join('\n'))
    if(f.smart!=='poi')form.divider()
   }
   if(f.matches)tpSearch(form,f,finish);else if(f.kind==='custom'){
    const vals=f.fields.map(x=>{
-    if(x.type==='label'){form.label(x.label);return null}
+    const label=tpColour(x.label)
+    if(x.type==='label'){form.label(label);return null}
     const opt={clientWritable:true};
-    if(x.type==='text'){const v=new ObservableString(x.value,opt);form.textField(x.label,v);return v}
-    if(x.type==='bool'){const v=new ObservableBoolean(x.value,opt);form.toggle(x.label,v);return v}
+    if(x.type==='text'){const v=new ObservableString(x.value,opt);form.textField(label,v);return v}
+    if(x.type==='bool'){const v=new ObservableBoolean(x.value,opt);form.toggle(label,v);return v}
     const v=new ObservableNumber(x.value,opt);
-    form.dropdown(x.label,v,x.items.map((label,value)=>({label,value})));return v
+    form.dropdown(label,v,x.items.map((item,value)=>({label:tpColour(item),value})));return v
    });
    const submit=()=>finish(vals.map(v=>v?v.getData():null))
    if(f.smart==='prefs')rowUI(form,button(C.back,()=>finish(null,0,s.tpParent==='coreSettings'?'settings':'tps gui')),button(C.ok,submit))
@@ -144,7 +145,7 @@ async function tpOpen({id,name,f}){
   }else if(!tpButtons(form,f,finish,p,s)){
    const count=Math.ceil(f.buttons.length/limit);
    if(count>1)form.label('第 '+(page+1)+' / '+count+' 页');
-   f.buttons.slice(page*limit,(page+1)*limit).forEach((s,i)=>{if(i)form.spacer();form.button(s,()=>finish(page*limit+i))});
+   f.buttons.slice(page*limit,(page+1)*limit).forEach((s,i)=>{if(i)form.spacer();form.button(tpColour(s),()=>finish(page*limit+i))});
    if(page>0)form.button('上一页',()=>finish(null,-1));
    if(page+1<count)form.button('下一页',()=>finish(null,1))
   }

@@ -1,22 +1,28 @@
+// Format display strings only. Keep field values, commands and callback indices intact.
+function tpColour(value){
+ const text=ldColour(String(value??''))
+ return text.split('\n').map(line=>/§[0-9a-gi-v]/.test(line)&&!line.endsWith('§r')?line+'§r':line).join('\n')
+}
+function tpPlain(value){return ldColour(value).replace(/§[0-9a-gi-v]/g,'')}
 function tpSearch(form,f,finish){
  const q=new ObservableString(f.fields[0].value,{clientWritable:true})
- form.textField(f.fields[0].label,q)
+ form.textField(tpColour(f.fields[0].label),q)
  const submit=i=>finish([q.getData(),i])
  form.spacer();form.button(C.find,()=>submit('find'))
  form.divider()
  if(f.total)form.label('共 '+f.total+' 项')
  if(!f.matches.length)form.label(f.smart==='traffic'?'未找到匹配的线路。':'没有匹配结果。')
- f.matches.forEach((x,i)=>{form.spacer();if(x.length>14){form.label(safe(x));form.spacer()}form.button(x.length>14?'查看详情':safe(x),()=>submit(String(i)))})
+ f.matches.forEach((x,i)=>{form.spacer();if(tpPlain(x).length>14){form.label(tpColour(x));form.spacer()}form.button(tpPlain(x).length>14?'查看详情':tpColour(x),()=>submit(String(i)))})
  form.spacer()
  if(f.pages>1)form.label(T('count',{page:f.page+1,pages:f.pages}))
  rowUI(form,...[f.page?button(C.prev,()=>submit('prev')):null,button(C.back,()=>submit('back')),f.page+1<f.pages?button(C.next,()=>submit('next')):null].filter(Boolean))
 }
 function tpButtons(form,f,finish,p,s){
  const spaced=(...items)=>{form.spacer();rowUI(form,...items)}
- const click=(i,k,icon)=>button(k||f.buttons[i],()=>finish(i),icon)
+ const click=(i,k,icon)=>button(tpColour(k||f.buttons[i]),()=>finish(i),icon)
  if(f.smart==='warp'){
   listUI({form,row:(...v)=>rowUI(form,...v),ret:click(f.buttons.length-1,C.back),once:x=>x,a:{}},
-   f.buttons.slice(0,-1).map((v,i)=>({v,i})),'placeLabel',m=>m.v,m=>m.v.split('\n')[0],m=>finish(m.i),'noPlace')
+   f.buttons.slice(0,-1).map((v,i)=>({v,i})),'placeLabel',m=>tpPlain(m.v),m=>tpColour(m.v.split('\n')[0]),m=>finish(m.i),'noPlace')
   return true
  }
  if(f.smart==='home'){
@@ -38,7 +44,7 @@ function tpButtons(form,f,finish,p,s){
  if(f.smart==='route'){
   const nav=[]
   f.buttons.forEach((label,i)=>{
-   const item=click(i,safe(label))
+   const item=click(i,label)
    if(['上一页','下一页'].includes(label))nav.push(item)
    else if(['返回','反向站序','恢复站序'].includes(label)){if(nav[0]?.label?.endsWith('页'))spaced(...nav.splice(0));nav.push(item)}
    else {if(nav.length)spaced(...nav.splice(0));spaced(item)}

@@ -42,7 +42,8 @@ s=replace(s,"if(args.action==='mute'||args.action==='unmute'){","""if(publicOn&&
                       return smartMute(origin.player,off)?out.success(off?C.muted:C.resumed):out.error(C.savingError)
                     }""")
 s=replace(s,'function join(p){','function join(p){\n    if(!ldCheckJoin(p))return false;')
-titles=read(P('src/title.js'))
+colour=read(P('src/colour.js'))
+titles=colour+read(P('src/title.js'))
 put(mods/'LDCore/index.js',copy+titles+read(P('src/xbox-join.js'))+'\n'+adapt_names(s)+'\n'+smart)
 put(mods/'LDCore/state/.keep','')
 put(mods/'LDTitle/index.js',helper+'\n'+titles+src('LDTitle'))
@@ -140,7 +141,7 @@ dump(bp/'manifest.json',manifest)
 pack='ba0a4e70-df94-4557-8be4-a4c6533ce3a4'
 dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,2],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,2])]))
 s=read(P('base-src/ui/scripts/main.js'))
-put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+read(P('src/tp-ui.js')))
+put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+colour+read(P('src/tp-ui.js')))
 assets=[]
 for img in sorted(P('textures').glob('*.png')):
  if img.stem.startswith('map_'):raise ValueError('No private artwork in public build')
