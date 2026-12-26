@@ -34,7 +34,7 @@ function smartPlaces(p,view){
   for(const l of transit?.data||[])all.push({dest:l.name,category:C.traffic,line:l})
   for(const n of cached('news')?.data||[])if(!n.expires||n.expires>Date.now())all.push({dest:n.title,category:C.news,news:n.token})
  }
- function route(pl,m,selected=null,reverse=false,page=0){
+ function route(pl,m,selected=null,reverse=false,page=0,at=null,choose=0){
   const norm=t=>t.trim().replace(/(地铁站|公交站|站)$/,'')
   const names=[m.dest,...(m.aliases||[])].map(norm).filter(Boolean)
   const routes=m.line?[m.line]:(transit?.data||[]).filter(l=>l.stations.some(t=>names.includes(norm(t))))
@@ -56,17 +56,29 @@ function smartPlaces(p,view){
    return send('途经线路',m.dest+'　共 '+routes.length+' 条')
   }
   const l=selected||routes[0],stops=reverse?l.stations.slice().reverse():l.stations
+  const hits=[]
+  if(!m.line)l.stations.forEach((s,i)=>{if(names.includes(norm(s)))hits.push(i)})
+  if(at===null&&hits.length>1){
+   for(const i of hits.slice(choose,choose+5))add('第 '+(i+1)+' 站 · '+l.stations[i]+' · '+(l.stations[i+1]?'下一站 '+l.stations[i+1]:'终点'),q=>route(q,m,l,false,Math.floor(i/6),i))
+   if(choose)add('上一页',q=>route(q,m,l,false,0,null,choose-5))
+   if(choose+5<hits.length)add('下一页',q=>route(q,m,l,false,0,null,choose+5))
+   add(C.back,routes.length>1?q=>route(q,m):back)
+   return send(l.name,'请选择所在站次。')
+  }
+  if(at===null&&hits.length){at=hits[0];page=Math.floor(at/6)}
   const n=stops.length,pages=Math.max(1,Math.ceil(n/6)),start=page*6
-  const info=[]
+  const info=reverse?['反向站序 · 仅供查阅，未核实返程路线']:['往 '+stops[n-1]]
+  if(at!==null)info.unshift('当前站　'+l.stations[at]+(reverse?' · 原线路第 ':' · 第 ')+(at+1)+' 站')
+  if(!reverse&&at!==null)info.push(at+1<n?'下一站　'+stops[at+1]:'本站为终点站。')
   const window=l.times?.[reverse?1:0]
   const {first,last}=l.firstLastBus||{}
-  if(window&&window!=='—')info.push('始发站首末班　'+window)
-  else if(first||last)info.push('全线　'+[first&&'首班 '+first,last&&'末班 '+last].filter(Boolean).join('　'))
+  if(!reverse&&window&&window!=='—')info.push('始发站首末班　'+window)
+  else if(!reverse&&(first||last))info.push('全线　'+[first&&'首班 '+first,last&&'末班 '+last].filter(Boolean).join('　'))
   if(l.fare)info.push('票价　'+l.fare)
-  const body=n?['起点　'+stops[0],'终点　'+stops[n-1],...info,'共 '+n+' 站　'+T('count',{page:page+1,pages}),...stops.slice(start,start+6).map((s,i)=>String(start+i+1).padStart(2,'0')+'　'+s)].join('\n'):'暂无站点信息。'
-  if(page)add('上一页',q=>route(q,m,l,reverse,page-1))
-  if(page+1<pages)add('下一页',q=>route(q,m,l,reverse,page+1))
-  if(n>1)add(reverse?'恢复站序':'反向站序',q=>route(q,m,l,!reverse,0))
+  const body=n?[...info,'起点　'+stops[0],'终点　'+stops[n-1],'共 '+n+' 站　'+T('count',{page:page+1,pages}),...stops.slice(start,start+6).map((s,i)=>String(start+i+1).padStart(2,'0')+'　'+s)].join('\n'):'暂无站点信息。'
+  if(page)add('上一页',q=>route(q,m,l,reverse,page-1,at))
+  if(page+1<pages)add('下一页',q=>route(q,m,l,reverse,page+1,at))
+  if(n>1)add(reverse?'恢复站序':'反向站序',q=>route(q,m,l,!reverse,at===null?0:Math.floor((reverse?at:n-1-at)/6),at))
   add(C.back,routes.length>1?q=>route(q,m,null,false,Math.floor(routes.indexOf(l)/5)):back)
   add(C.showPass,q=>q.runcmd('ldcore wallet'))
   if(!m.line)add(C.jumpVia,q=>detail(q,m,false))

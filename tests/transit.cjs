@@ -25,9 +25,10 @@ function open(row){
 }
 const [front,back]=open(rows[0])
 assert.match(front,/05:30-22:30/)
-assert.match(back,/05:45-22:45/)
+assert.match(back,/未核实返程路线/)
+assert.doesNotMatch(back,/05:45-22:45|始发站首末班/)
 assert.match(back,/票价　1\.5元/)
-assert.match(open(rows[1])[1],/全线　首班 05:30　末班 22:45/)
+assert.match(open(rows[1])[0],/全线　首班 05:30　末班 22:45/)
 assert.doesNotMatch(open({name:'旧数据',stations:['甲','乙']})[0],/undefined|票价|首班/)
 async function check(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lc-transit-'))
