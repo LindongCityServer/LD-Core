@@ -151,22 +151,36 @@ function service(dir,get=request,delay=()=>new Promise(r=>setTimeout(r,750))){
  }
  return {sync}
 }
-module.exports={normalize,service}
+const refreshMs=5*60*60*1000
+function refreshAt(dir,key){
+ try{
+  const file=dir+'/'+key+'.json'
+  if(fs.existsSync(file+'.stale'))return 0
+  const {at,data}=JSON.parse(fs.readFileSync(file,'utf8'))
+  if(Number.isFinite(at)&&at>0&&at<=Date.now()&&Array.isArray(data)&&(key==='news'||data.length))return at+refreshMs
+ }catch{}
+ return 0
+}
+module.exports={normalize,service,refreshAt}
 if(typeof mc!=='undefined'){
  const dir='mods/LDPublicData',cfg=JSON.parse(fs.readFileSync(dir+'/settings.json','utf8'))
  if(cfg.enabled===true){
   const engine=service(dir)
-  const run=()=>Promise.all(Object.keys(paths).map(async k=>{const ok=await engine.sync(k);logger.info('[YCT] '+k+' '+(ok?'updated':'cache'))})).catch(()=>logger.warn('[YCT] refresh failed'))
+  const keys=Object.keys(paths)
+  const next=new Map(keys.map(k=>[k,refreshAt(dir,k)]))
+  const run=()=>Promise.all(keys.filter(k=>Date.now()>=next.get(k)).map(async k=>{
+   next.set(k,Date.now()+refreshMs)
+   const ok=await engine.sync(k)
+   logger.info('[YCT] '+k+' '+(ok?'updated':'cache'))
+  })).catch(()=>logger.warn('[YCT] refresh failed'))
   run()
   const timers=require('node:timers')
-  const refreshMs=60*60*1000
-  let next=Date.now()+refreshMs,checking=false
+  let checking=false
   const check=timers.setInterval(async()=>{
    if(checking)return
    checking=true
    try{
-    if(Date.now()>=next){
-     next=Date.now()+refreshMs
+    if(keys.some(k=>Date.now()>=next.get(k))){
      logger.info('[YCT] scheduled refresh')
      await run()
     }

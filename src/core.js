@@ -8,7 +8,7 @@ function smartStore(key){
  if(c&&Date.now()-c.checked<2000)return c.value
  const stale=File.exists(file+'.stale')?File.readFrom(file+'.stale'):''
  const obj=stale==='denied'?null:readSmart(file,null)
- const value=obj&&Array.isArray(obj.data)?{...obj,stale:!!stale||Date.now()-obj.at>360000}:null
+ const value=obj&&Array.isArray(obj.data)?{...obj,stale:!!stale||Date.now()-obj.at>5*60*60*1000}:null
  smartCache[key]={checked:Date.now(),value}
  return value
 }
