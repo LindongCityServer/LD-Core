@@ -13,6 +13,7 @@ async function main(){
   if(!fs.existsSync(file)||fs.readFileSync(file+'.stale','utf8').trim()==='denied')throw Error('lines unavailable')
   console.warn('Using last known transit cache')
  }
+ if(!await service(dir).sync('places',true))console.warn('No fresh place index')
  const rows=JSON.parse(fs.readFileSync(file,'utf8')).data
  console.log('lines',rows.length,'hours',rows.filter(r=>r.firstLastBus?.first).length,'fares',rows.filter(r=>r.fare).length)
 }
