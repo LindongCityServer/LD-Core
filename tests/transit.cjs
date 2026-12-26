@@ -1,7 +1,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm'),os=require('node:os'),path=require('node:path')
-const {normalize,service}=require('../src/public-data')
+const {normalize,service,refreshAt}=require('../src/public-data')
 const line={name:'146路',stationStops:[{stationName:'甲'},{name:'乙'}],fare:'1.5元',
  firstLastBus:{first:'5:30',last:'22:45'},
  departureTimesByDirection:{down:['22:30','05:30','invalid'],up:['05:45','22:45']}}
@@ -32,6 +32,19 @@ assert.doesNotMatch(open({name:'旧数据',stations:['甲','乙']})[0],/undefine
 async function check(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lc-transit-'))
  try{
+  const file=path.join(dir,'lines.json')
+  const at=Date.now()-1000
+  const write=data=>fs.writeFileSync(file,JSON.stringify({at,data}))
+  write([{name:'旧数据',stations:['甲','乙']}])
+  assert.equal(refreshAt(dir,'lines'),0)
+  for(const key of ['fare','firstLastBus','times']){
+   const partial={...rows[0]}
+   delete partial[key]
+   write([rows[1],partial])
+   assert.equal(refreshAt(dir,'lines'),0)
+  }
+  write([rows[2]])
+  assert.equal(refreshAt(dir,'lines'),at+18000000)
   const cache=service(dir,async()=>source)
   assert.equal(await cache.sync('lines',true),true)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'lines.json'))).data,rows)

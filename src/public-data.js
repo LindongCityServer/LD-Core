@@ -157,6 +157,11 @@ function refreshAt(dir,key){
   const file=dir+'/'+key+'.json'
   if(fs.existsSync(file+'.stale'))return 0
   const {at,data}=JSON.parse(fs.readFileSync(file,'utf8'))
+  // Older snapshots only contain names and stops. Unpublished values are valid.
+  if(key==='lines'&&(!Array.isArray(data)||!data.every(row=>
+   typeof row?.fare==='string'&&Array.isArray(row.times)&&
+   typeof row.firstLastBus?.first==='string'&&typeof row.firstLastBus?.last==='string'
+  )))return 0
   if(Number.isFinite(at)&&at>0&&at<=Date.now()&&Array.isArray(data)&&(key==='news'||data.length))return at+refreshMs
  }catch{}
  return 0
