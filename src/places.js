@@ -57,7 +57,13 @@ function smartPlaces(p,view){
   }
   const l=selected||routes[0],stops=reverse?l.stations.slice().reverse():l.stations
   const n=stops.length,pages=Math.max(1,Math.ceil(n/6)),start=page*6
-  const body=n?['起点　'+stops[0],'终点　'+stops[n-1],'共 '+n+' 站　'+T('count',{page:page+1,pages}),...stops.slice(start,start+6).map((s,i)=>String(start+i+1).padStart(2,'0')+'　'+s)].join('\n'):'暂无站点信息。'
+  const info=[]
+  const window=l.times?.[reverse?1:0]
+  const {first,last}=l.firstLastBus||{}
+  if(window&&window!=='—')info.push('始发站首末班　'+window)
+  else if(first||last)info.push('全线　'+[first&&'首班 '+first,last&&'末班 '+last].filter(Boolean).join('　'))
+  if(l.fare)info.push('票价　'+l.fare)
+  const body=n?['起点　'+stops[0],'终点　'+stops[n-1],...info,'共 '+n+' 站　'+T('count',{page:page+1,pages}),...stops.slice(start,start+6).map((s,i)=>String(start+i+1).padStart(2,'0')+'　'+s)].join('\n'):'暂无站点信息。'
   if(page)add('上一页',q=>route(q,m,l,reverse,page-1))
   if(page+1<pages)add('下一页',q=>route(q,m,l,reverse,page+1))
   if(n>1)add(reverse?'恢复站序':'反向站序',q=>route(q,m,l,!reverse,0))
