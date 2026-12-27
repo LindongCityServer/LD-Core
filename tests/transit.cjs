@@ -1,13 +1,15 @@
 'use strict'
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm'),os=require('node:os'),path=require('node:path')
-const {normalize,service,refreshAt}=require('../src/public-data')
+const {normalize,service,refreshAt}=require(process.argv.includes('--dist')?'../dist/mods/LDPublicData/index.js':'../src/public-data')
 const line={name:'146路',stationStops:[{stationName:'甲'},{name:'乙'}],fare:'1.5元',
  firstLastBus:{first:'5:30',last:'22:45'},
  departureTimesByDirection:{down:['22:30','05:30','invalid'],up:['05:45','22:45']}}
 const source={data:{lines:[line,{...line,name:'104路',departureTimesByDirection:null},
  {name:'未公布',stationStops:line.stationStops}]}}
 const rows=normalize('lines',source)
+assert.equal(rows[0].fare,'1.5元')
+assert.deepEqual(rows[0].firstLastBus,{first:'05:30',last:'22:45'})
 assert.deepEqual(rows[0].times,['05:30-22:30','05:45-22:45'])
 assert.deepEqual(rows[1].times,[])
 assert.equal(rows[1].firstLastBus.first,'05:30')
@@ -44,6 +46,8 @@ async function check(){
    write([rows[1],partial])
    assert.equal(refreshAt(dir,'lines'),0)
   }
+  write([{...rows[0],times:[null]}])
+  assert.equal(refreshAt(dir,'lines'),0)
   write([rows[2]])
   assert.equal(refreshAt(dir,'lines'),at+18000000)
   const cache=service(dir,async()=>source)

@@ -159,7 +159,7 @@ function refreshAt(dir,key){
   const {at,data}=JSON.parse(fs.readFileSync(file,'utf8'))
   // Older snapshots only contain names and stops. Unpublished values are valid.
   if(key==='lines'&&(!Array.isArray(data)||!data.every(row=>
-   typeof row?.fare==='string'&&Array.isArray(row.times)&&
+   typeof row?.fare==='string'&&Array.isArray(row.times)&&row.times.every(t=>typeof t==='string')&&
    typeof row.firstLastBus?.first==='string'&&typeof row.firstLastBus?.last==='string'
   )))return 0
   if(Number.isFinite(at)&&at>0&&at<=Date.now()&&Array.isArray(data)&&(key==='news'||data.length))return at+refreshMs

@@ -130,16 +130,16 @@ if args.tp:
  adapt_tp(s)
 node=mods/'LDPublicData'
 put(node/'index.js',read(P('src/public-data.js'))+'\n'+read(P('src/xbox-sync.js')))
-dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.0',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
+dump(node/'manifest.json',dict(name='LDPublicData',entry='index.js',version='0.1.1',type='lse-nodejs',platform='server',dependencies=[dict(name='legacy-script-engine-nodejs')]))
 dump(node/'settings.json',dict(enabled=True,allowCityFlight=True,categories={'bus-stop': '公交站', 'road': '道路', 'transit-line': '交通线路', 'facility': '设施', 'metro-entrance': '地铁出入口', 'commerce': '商业', 'residence': '住宅', 'park': '公园', 'metro-station': '地铁站', 'ordinary-entrance': '出入口', 'scenery': '景点', 'dining': '餐饮', 'tram-station': '有轨电车站', 'education': '教育', 'museum': '博物馆', 'public-service': '公共服务', 'parking': '停车场', 'industry': '工业', 'railway-station': '火车站', 'sports': '体育', 'ferry-port': '码头', 'coach-station': '长途汽车站', 'medical': '医疗', 'airport': '机场'},landings={},floorBlocks=['minecraft:stone','minecraft:grass_block','minecraft:stonebrick']))
 manifest=load(P('base-src/ui/manifest.json'))
 manifest['header']['name']=words['main']+' DDUI'
-manifest['header']['version']=[0,3,2]
-manifest['modules'][0]['version']=[0,3,2]
+manifest['header']['version']=[0,3,3]
+manifest['modules'][0]['version']=[0,3,3]
 manifest['dependencies'][1]['version']='2.4.0-beta'
 dump(bp/'manifest.json',manifest)
 pack='ba0a4e70-df94-4557-8be4-a4c6533ce3a4'
-dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,2],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,2])]))
+dump(rp/'manifest.json',dict(format_version=2,header=dict(name='智慧临东',description='LD Core',uuid=pack,version=[0,3,3],min_engine_version=[1,26,60]),modules=[dict(type='resources',uuid='bc50aa98-82ef-49e3-a4bf-ad39785be066',version=[0,3,3])]))
 s=read(P('base-src/ui/scripts/main.js'))
 put(bp/'scripts/main.js',s+'\n'+read(P('src/smart.js'))+'\n'+colour+read(P('src/tp-ui.js')))
 assets=[]
@@ -159,6 +159,9 @@ if extra:raise ValueError('Unexpected files in dist, move existing output aside:
 subprocess.run(['node','tests/ui.cjs'],check=True)
 subprocess.run(['node','tests/plugins.cjs'],check=True)
 subprocess.run(['node','tests/xbox.cjs'],check=True)
+for test in ['transit','five-hours']:
+ subprocess.run(['node','tests/'+test+'.cjs'],check=True)
+subprocess.run(['node','tests/transit.cjs','--dist'],check=True)
 name='LD-Core-'+version+('-local-tp' if args.tp else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):

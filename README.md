@@ -11,8 +11,8 @@
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | 在已安装的服务器上使用 | 输入 `/ldcore` 打开主菜单。只看公告可用 `/公告` 或 `/sa` |
-| 下载公开候选包 | [v0.3.0-rc.2 与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.0-rc.2) |
-| 体验最新站点详情 | 使用 **main · 0.3.2** 源码及配套传送适配器。公开候选包与此分支的功能有差异 |
+| 下载正式包 | [v0.3.3 与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.3) |
+| 体验最新站点详情 | 使用 **0.3.3** 及配套传送适配器。线路缓存保留票价、首末班及分方向发车时间 |
 
 ### 试一次环线查询
 
@@ -167,7 +167,7 @@
 
 ## 安装与升级
 
-1. 下载同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.0-rc.2.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
+1. 下载同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.3.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
 2. 按服务器现有流程正常停服。保存插件、配置、世界、包注册表及顺序的备份。临东联试环境沿用原有 `smoke13.py` 回收与存档流程。
 3. 将 `mods/` 中需要的模块合并到 BDS 的 `mods/`。保留已有 `LDCore/state/`、`LDTitle/roles.json`、`LDPublicData/settings.json` 和本地缓存。初装时把 `examples/` 下的文件按相对路径放进服务器根目录，只补缺失项。示例启用本地公告，欢迎与 MOTD 默认开启。
 4. 将 `behavior_packs/LDMapArtUI` 与 `resource_packs/SmartLindong` 放入对应包目录。在世界的行为包和资源包注册表中分别登记下表条目。已有同 UUID 时更新版本，保留其他包和原顺序。旧版 LDMapArtUI 不应同时加载。
@@ -189,7 +189,7 @@
 python -B build.py
 ```
 
-构建生成 `dist/`、`LD-Core-0.3.2.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
+构建生成 `dist/`、`LD-Core-0.3.3.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
 
 ### 可选的 TpSystem 本地适配
 
