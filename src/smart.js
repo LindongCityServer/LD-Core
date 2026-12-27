@@ -140,8 +140,9 @@ registerPage('about',({form,text,line,row,b,ret,go})=>{
  row(ret,b('changelog',()=>go('changelog')))
 })
 registerPage('changelog',({form,line,text,row,ret})=>{
- for(const key of ['planned','tested','first']){
-  if(key!=='planned')line()
+ form.header(T('currentTitle',{version}));text(C.currentChanges)
+ for(const key of ['tested','first']){
+  line()
   form.header(C[key+'Title']);text(C[key+'Changes'])
  }
  row(ret)

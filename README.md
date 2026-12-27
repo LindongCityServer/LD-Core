@@ -11,8 +11,9 @@
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | 在已安装的服务器上使用 | 输入 `/ldcore` 打开主菜单。只看公告可用 `/公告` 或 `/sa` |
-| 下载正式包 | [v0.3.3 与校验文件](https://github.com/LindongCityServer/LD-Core/releases/tag/v0.3.3) |
-| 体验最新站点详情 | 使用 **0.3.3** 及配套传送适配器。线路缓存保留票价、首末班及分方向发车时间 |
+| 下载已发布版本 | [GitHub Releases 与校验文件](https://github.com/LindongCityServer/LD-Core/releases) |
+| 使用临东通卡包 | [构建 **0.3.4**](#从源码构建)，再按[卡包说明](#临东通卡包)配置 LDPassBridge |
+| 查看公交站点详情 | 安装配套传送适配器。线路缓存保留票价、首末班及分方向发车时间 |
 
 ### 试一次环线查询
 
@@ -61,8 +62,6 @@
 | [![导航目的地（HTML 原型设计稿）](docs/previews/navTo.jpg)](docs/previews/navTo.jpg) | [![综合搜索（HTML 原型设计稿）](docs/previews/lookup.jpg)](docs/previews/lookup.jpg) |
 
 </details>
-
-
 
 <details>
 <summary><strong>传送系统 · 地点、家园与玩家请求</strong>（14 张）</summary>
@@ -152,7 +151,7 @@
 
 ## 安装与升级
 
-1. 下载同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.3.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
+1. 准备同一版本的 ZIP 和 `.sha256`。在 PowerShell 使用 `Get-FileHash .\LD-Core-0.3.4.zip -Algorithm SHA256` 对照摘要，解压到暂存目录。
 2. 按服务器现有流程正常停服。保存插件、配置、世界、包注册表及顺序的备份。临东联试环境沿用原有 `smoke13.py` 回收与存档流程。
 3. 将 `mods/` 中需要的模块合并到 BDS 的 `mods/`。保留已有 `LDCore/state/`、`LDTitle/roles.json`、`LDPublicData/settings.json` 和本地缓存。初装时把 `examples/` 下的文件按相对路径放进服务器根目录，只补缺失项。示例启用本地公告，欢迎与 MOTD 默认开启。
 4. 将 `behavior_packs/LDMapArtUI` 与 `resource_packs/SmartLindong` 放入对应包目录。在世界的行为包和资源包注册表中分别登记下表条目。已有同 UUID 时更新版本，保留其他包和原顺序。旧版 LDMapArtUI 不应同时加载。
@@ -161,8 +160,8 @@
 
 | 注册表 | pack_id | version |
 |---|---|---|
-| `world_behavior_packs.json` | `05355b19-e5b3-4368-91fa-984d348f9341` | `[0,3,0]` |
-| `world_resource_packs.json` | `ba0a4e70-df94-4557-8be4-a4c6533ce3a4` | `[0,3,0]` |
+| `world_behavior_packs.json` | `05355b19-e5b3-4368-91fa-984d348f9341` | `[0,3,4]` |
+| `world_resource_packs.json` | `ba0a4e70-df94-4557-8be4-a4c6533ce3a4` | `[0,3,4]` |
 
 本项目不修改服务端网络协议、已有地图画、建筑或资源包顺序。旧版 onJoin、Server_Announcements 和 infoMotd 与同名模块同时存在时，LDCore 会跳过冲突模块。行为记录、地图索引、LDAtlas、ldbuild、WorldEdit 和 LDWECompat 等独立组件不在本包内。
 
@@ -174,7 +173,7 @@
 python -B build.py
 ```
 
-构建生成 `dist/`、`LD-Core-0.3.3.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
+构建生成 `dist/`、`LD-Core-0.3.4.zip` 和同名 SHA-256 校验文件。脚本先运行离线测试，再打包并逐文件回读。构建不连接 BDS 或雨城通。不要把服务器运行目录用作构建目录。若发现旧产物，先将原 `dist/` 移出工作目录再切换构建模式。
 
 ### 可选的 TpSystem 本地适配
 
@@ -198,6 +197,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 | 命令 | 使用者 | 说明 |
 |---|---|---|
 | `/ldcore`、`/智慧临东` | 玩家 | 打开完整主面板 |
+| `/ldcore wallet`、`/ldpass wallet` | 玩家 | 打开本人的临东通卡包，需启用 LDPassBridge |
 | `/sa`、`/公告` | 玩家 | 手动查看公告 |
 | `/sa mute`、`/sa unmute` | 玩家 | 关闭或恢复本条进服提醒 |
 | `/sa classic` | 玩家 | 打开经典本地公告，供应急使用 |

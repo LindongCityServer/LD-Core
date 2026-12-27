@@ -91,7 +91,14 @@ function click(key,twice=false){
 function testUI(){
  show('main');show('main',{},q)
  assert.deepEqual(shown.get(p).buttons.map(x=>x.label),['yct','passHub','tp','art','profile','coreSettings'].map(k=>C[k]))
- click('coreSettings');click('about');click('changelog');click('back');click('back');click('back')
+ const version=JSON.parse(src('dist/mods/LDCore/manifest.json')).version
+ for(const pack of ['behavior_packs/LDMapArtUI','resource_packs/SmartLindong']){
+  const manifest=JSON.parse(src('dist/'+pack+'/manifest.json'))
+  for(const part of [manifest.header,...manifest.modules])assert.equal(part.version.join('.'),version)
+ }
+ click('coreSettings');click('about');click('changelog')
+ assert(shown.get(p).text.some(t=>t.includes('v'+version)))
+ click('back');click('back');click('back')
  assert.equal(shown.get(q).title,C.main)
  click('passHub');assert.equal(commands.pop(),'ldpass wallet')
  show('wallet');assert.equal(commands.pop(),'ldpass wallet')
