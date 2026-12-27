@@ -304,6 +304,8 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 ## 临东通卡包
 
+当前源码构建默认包含 LDPassBridge，服务默认关闭。旧构建命令中的 `--wallet-bridge` 仍可使用，只为压缩包保留 `-wallet` 后缀。已发布的 v0.3.3 仍使用演示卡包。
+
 主菜单「临东通」、线路页、/ldcore wallet 和 /ldpass wallet 使用同一页。切换交通卡可查看该卡余额、冻结额和交易记录，每页五笔。领取与绑定链接仅私发给本人，五分钟内登录临东通确认，返回游戏刷新。不要转发链接。未连接时不生成演示数据。
 
 服务端安装 LDPassBridge（LSE Node.js）。在 mods/LDPassBridge/private.json 设置 enabled 为 true、origin 为临东通 HTTPS 源、key 为专用实例密钥。可选 offer.templateId 指向已在 GameOffer 开放 grantValue 的交通卡模板。请勿提交私有配置和 state。需要同时配套 LDPass 游戏分支的数据表、已启用的 GameInstance、GAME_WEB_ORIGIN 和 GAME_TICKET_SECRET。与 Xbox 入服校验分开配置。

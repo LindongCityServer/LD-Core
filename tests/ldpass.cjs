@@ -66,12 +66,14 @@ async function run() {
   const ui = bridge(
     {
       offer: { templateId: "11111111-1111-4111-8111-111111111111" },
-      async wallet(x) {
+      async wallet(x, binding) {
         assert.equal(x, xuid);
         if (!bound) throw Error("NOT_BOUND");
+        assert.equal(binding, "bound");
         return { bindingId: "bound", claimable: true, passes: [] };
       },
-      async start() {
+      async start(x) {
+        assert.equal(x, xuid);
         starts++;
         return {
           challengeId: "a",
@@ -79,6 +81,7 @@ async function run() {
         };
       },
       async read(x, id) {
+        assert.equal(x, xuid);
         assert.equal(id, "a");
         bound = true;
         return { status: "BOUND", bindingId: "bound" };
@@ -111,9 +114,41 @@ async function run() {
   await Promise.all([ui.open(p, action), ui.open(p, action)]);
   assert.equal(claims, 1);
   assert.equal(privateMessages.length, 2);
+  assert.match(privateMessages[0], /game-link/);
+  assert.match(privateMessages[1], /game-operation/);
   console.log(
     "PASS default-off, private links, binding, claim replay and identity isolation",
   );
+
+  let pending = { body: { xuid, bindingId: "bound" } };
+  const receipts = [];
+  const recovery = bridge(
+    {
+      async wallet() {
+        return { bindingId: "bound", passes: [] };
+      },
+      async lookup(intent) {
+        assert.equal(intent, pending);
+        return { revision: 2, status: "SUCCEEDED" };
+      },
+    },
+    {
+      get: (x) => x === xuid && pending,
+      save: (_, entry) => (pending = entry),
+      close(x, receipt) {
+        assert.equal(x, xuid);
+        receipts.push(receipt);
+        pending = null;
+      },
+    },
+    (_, v) => (form = v),
+  );
+  await recovery.open(p);
+  assert.match(form.message, /待履约/);
+  await recovery.open(p);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].delivery, "AWAITING_FULFILLMENT");
+  console.log("PASS existing order recovery and repeated wallet opens");
 }
 run().catch((e) => {
   console.error(e);

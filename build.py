@@ -2,6 +2,7 @@ from pathlib import Path as P
 import argparse, json, hashlib, os, zipfile, subprocess, sys
 os.chdir(P(__file__).resolve().parent)
 parser=argparse.ArgumentParser()
+parser.add_argument('--wallet-bridge',action='store_true',help='Keep the legacy -wallet ZIP suffix. LDPassBridge is included by default and enabled via private.json.')
 parser.add_argument('--tp',type=P,help='Local TpSystem adapter baseline (index.js)')
 args=parser.parse_args()
 def read(p):return p.read_text('utf-8-sig')
@@ -166,7 +167,7 @@ subprocess.run(['node','tests/xbox.cjs'],check=True)
 for test in ['transit','five-hours']:
  subprocess.run(['node','tests/'+test+'.cjs'],check=True)
 subprocess.run(['node','tests/transit.cjs','--dist'],check=True)
-name='LD-Core-'+version+('-local-tp' if args.tp else '')+'.zip'
+name='LD-Core-'+version+('-local-tp' if args.tp else '')+('-wallet' if args.wallet_bridge else '')+'.zip'
 with zipfile.ZipFile(name,'w') as z:
  for p in sorted(written,key=lambda p:p.as_posix()):
   info=zipfile.ZipInfo(p.relative_to(out).as_posix())

@@ -94,6 +94,7 @@ function testUI(){
  click('coreSettings');click('about');click('changelog');click('back');click('back');click('back')
  assert.equal(shown.get(q).title,C.main)
  click('passHub');assert.equal(commands.pop(),'ldpass wallet')
+ show('wallet');assert.equal(commands.pop(),'ldpass wallet')
  assert(!('wallet' in ui.session(p)))
  show('main');click('yct');click('news');assert.equal(commands.pop(),'ldcore news')
  show('news',{available:true,items:[item]});click('history');assert.equal(commands.pop(),'ldcore history')
