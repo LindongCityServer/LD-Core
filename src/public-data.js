@@ -151,8 +151,10 @@ function service(dir,get=request,delay=()=>new Promise(r=>setTimeout(r,750))){
  }
  return {sync}
 }
-const refreshMs=5*60*60*1000
-function refreshAt(dir,key){
+function refreshInterval(cfg){
+ return (cfg?.refreshHours===1?1:5)*60*60*1000
+}
+function refreshAt(dir,key,cfg){
  try{
   const file=dir+'/'+key+'.json'
   if(fs.existsSync(file+'.stale'))return 0
@@ -162,7 +164,7 @@ function refreshAt(dir,key){
    typeof row?.fare==='string'&&Array.isArray(row.times)&&row.times.every(t=>typeof t==='string')&&
    typeof row.firstLastBus?.first==='string'&&typeof row.firstLastBus?.last==='string'
   )))return 0
-  if(Number.isFinite(at)&&at>0&&at<=Date.now()&&Array.isArray(data)&&(key==='news'||data.length))return at+refreshMs
+  if(Number.isFinite(at)&&at>0&&at<=Date.now()&&Array.isArray(data)&&(key==='news'||data.length))return at+refreshInterval(cfg)
  }catch{}
  return 0
 }
@@ -172,7 +174,8 @@ if(typeof mc!=='undefined'){
  if(cfg.enabled===true){
   const engine=service(dir)
   const keys=Object.keys(paths)
-  const next=new Map(keys.map(k=>[k,refreshAt(dir,k)]))
+  const refreshMs=refreshInterval(cfg)
+  const next=new Map(keys.map(k=>[k,refreshAt(dir,k,cfg)]))
   const run=()=>Promise.all(keys.filter(k=>Date.now()>=next.get(k)).map(async k=>{
    next.set(k,Date.now()+refreshMs)
    const ok=await engine.sync(k)

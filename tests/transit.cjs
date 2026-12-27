@@ -50,6 +50,8 @@ async function check(){
   assert.equal(refreshAt(dir,'lines'),0)
   write([rows[2]])
   assert.equal(refreshAt(dir,'lines'),at+18000000)
+  assert.equal(refreshAt(dir,'lines',{refreshHours:1}),at+3600000)
+  assert.equal(refreshAt(dir,'lines',{refreshHours:0}),at+18000000)
   const cache=service(dir,async()=>source)
   assert.equal(await cache.sync('lines',true),true)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'lines.json'))).data,rows)

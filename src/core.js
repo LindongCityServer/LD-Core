@@ -2,13 +2,14 @@
 const smartDir='mods/LDPublicData/',readSmart=(path,def)=>{try{return JSON.parse(File.readFrom(path))??def}catch{return def}}
 const smartConfig=readSmart(smartDir+'settings.json',{}),smartSessions=new Map(),smartCache={}
 const publicOn=smartConfig.enabled===true
+const smartStaleMs=(smartConfig.refreshHours===1?65:300)*60*1000
 function smartStore(key){
  if(!publicOn)return null
  const file=smartDir+key+'.json',c=smartCache[key]
  if(c&&Date.now()-c.checked<2000)return c.value
  const stale=File.exists(file+'.stale')?File.readFrom(file+'.stale'):''
  const obj=stale==='denied'?null:readSmart(file,null)
- const value=obj&&Array.isArray(obj.data)?{...obj,stale:!!stale||Date.now()-obj.at>5*60*60*1000}:null
+ const value=obj&&Array.isArray(obj.data)?{...obj,stale:!!stale||Date.now()-obj.at>smartStaleMs}:null
  smartCache[key]={checked:Date.now(),value}
  return value
 }
