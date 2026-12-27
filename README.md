@@ -62,22 +62,7 @@
 
 </details>
 
-<details>
-<summary><strong>临东通 · 发卡与模拟支付</strong>（6 张）</summary>
 
-| 临东通 · 设计稿 | 领取卡片 · 设计稿 |
-| :---: | :---: |
-| [![临东通（HTML 原型设计稿）](docs/previews/passHub.jpg)](docs/previews/passHub.jpg) | [![领取卡片（HTML 原型设计稿）](docs/previews/issue.jpg)](docs/previews/issue.jpg) |
-
-| 卡片详情 · 设计稿 | 模拟支付 · 设计稿 |
-| :---: | :---: |
-| [![卡片详情（HTML 原型设计稿）](docs/previews/cardDetail.jpg)](docs/previews/cardDetail.jpg) | [![模拟支付（HTML 原型设计稿）](docs/previews/pay.jpg)](docs/previews/pay.jpg) |
-
-| 支付确认 · 设计稿 | 交易记录 · 设计稿 |
-| :---: | :---: |
-| [![支付确认（HTML 原型设计稿）](docs/previews/payDialog.jpg)](docs/previews/payDialog.jpg) | [![交易记录（HTML 原型设计稿）](docs/previews/ledger.jpg)](docs/previews/ledger.jpg) |
-
-</details>
 
 <details>
 <summary><strong>传送系统 · 地点、家园与玩家请求</strong>（14 张）</summary>
@@ -147,7 +132,7 @@
 | 主菜单入口 | 功能 | 本版边界 |
 |---|---|---|
 | 雨城通 | 最新新闻、历史检索、阅读进度、进服提醒、地点与线路查询 | 默认离线。地点和线路入口依赖传送适配，线路每页六站，可反向查看站序 |
-| 临东通 | 模拟领卡、卡包、支付确认和交易记录 | 仅本次会话有效，不连接真实发卡或支付系统 |
+| 临东通 | 交通卡领取、卡包、余额和交易记录 | 需要 LDPass 游戏接口和玩家绑定，领卡由本人在网页确认 |
 | 传送系统 | 家园、公共地点、玩家请求、随机传送、死亡返回、偏好 | 需安装匹配的 TpSystem 适配版。默认免费 |
 | 地图画 | 名称和日期检索、尺寸、结构方块、四向旋转及坐标辅助 | 仅展示有权查看的作品。公开包无作品数据 |
 | 个人中心 | 用一个开关显示或隐藏称号，编辑后点「保存设置」 | 支持 §b、&b 等颜色码，最多 32 个 UTF-16 代码单元。关闭保留文本，清空恢复可用的分配称号 |
@@ -203,7 +188,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 - 构建器校验去除 BOM、统一为 LF 后的源码 SHA-256。只接受已核对的临东基线，其他版本须先审阅差异。输入文件不会被覆盖。输出文件名带 `-local-tp`，仅供本地使用。
 - 适配包沿用原有 `config/TpSystem/` 配置、权限、GUI 和数据库。首次导入空数据库需要原插件的 `json/` 目录及 Home、Warp、Death、PlayerSeting、MergeRequest 五份 JSON。不要用空模板替换已有玩家数据。
-- `Home.GoHome`、`Warp.GoWarp`、`TPA.Player_Player`、`TPR.Money`、`Death.GoDelath` 默认均为 0。最后一个字段沿用上游拼写。免费路径跳过经济插件，临东通演示点数与传送无关。仅在开启经济功能并配置正价时收费。
+- `Home.GoHome`、`Warp.GoWarp`、`TPA.Player_Player`、`TPR.Money`、`Death.GoDelath` 默认均为 0。最后一个字段沿用上游拼写。免费路径跳过经济插件，传送费用独立于临东通。仅在开启经济功能并配置正价时收费。
 
 ## 命令与权限
 
@@ -243,7 +228,7 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 
 地点统一使用主世界坐标，不需要世界名。未单独指定落点时，默认启用 allowCityFlight。在免费配置下，创造模式玩家点击后立即传送到主世界目标上空（Y=322），无需提前飞行。若区块尚未就绪，传送后才尝试临时加载该区块。地形加载后自动调整至最高方块上方五格。离开目标范围、退出或再次传送会取消旧任务。点使用原坐标，矩形使用中心，多矩形取最大矩形中心，折线取半程点，多点取最靠近均值的实际点，多边形通过水平截线选内部位置。空几何明确提示无坐标。
 
-**公共交通。** 输入线路或站名。每页六站，支持反向、恢复和返回检索页。同名记录显示起终点与序号。临东通的模拟卡包独立于雨城通。
+**公共交通。** 输入线路或站名。每页六站，支持反向、恢复和返回检索页。同名记录显示起终点与序号。选择「查看临东通卡包」可查看交通卡。
 
 以下为虚构配置结构，不能直接作为实际落点。
 
@@ -316,6 +301,14 @@ python -B build.py --tp "D:/local/TpSystem/index.js"
 - 回滚前正常停服，按备份恢复插件、行为包、资源包和世界注册表。单独保留最新的玩家状态与数据库，避免直接用旧文件覆盖。重启后验证原公告、传送及地图画入口。
 
 提交问题时请附版本、复现步骤和脱敏日志。请勿上传真实 XUID、玩家名单、世界存档、令牌或受限地图画。
+
+## 临东通卡包
+
+主菜单「临东通」、线路页、/ldcore wallet 和 /ldpass wallet 使用同一页。切换交通卡可查看该卡余额、冻结额和交易记录，每页五笔。领取与绑定链接仅私发给本人，五分钟内登录临东通确认，返回游戏刷新。不要转发链接。未连接时不生成演示数据。
+
+服务端安装 LDPassBridge（LSE Node.js）。在 mods/LDPassBridge/private.json 设置 enabled 为 true、origin 为临东通 HTTPS 源、key 为专用实例密钥。可选 offer.templateId 指向已在 GameOffer 开放 grantValue 的交通卡模板。请勿提交私有配置和 state。需要同时配套 LDPass 游戏分支的数据表、已启用的 GameInstance、GAME_WEB_ORIGIN 和 GAME_TICKET_SECRET。与 Xbox 入服校验分开配置。
+
+读取使用 game:link、game:passes 和 game:ledger 权限，配置领卡时另需 game:claim。仅查询本人绑定且属于当前发卡方的非门禁卡。保留 client.create、lookup、diskJournal 与订单恢复，game:use 和 game:orders 供单独授权的服务端联动使用。卡包没有支付或扣款按钮，不自动扣费。联动方按外部订单号幂等处理履约，不能以网页关闭或链接生成为成功凭据。
 
 ## 临东通 Xbox 入服校验
 

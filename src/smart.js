@@ -9,7 +9,7 @@ export function registerPage(key,builder){
 }
 function session(p){
  let s=sessionsUI.get(p.id)
- if(!s){s={p,id:p.id,name:p.name,stack:[],wallet:{card:false,points:10,ledger:[]},claimed:new Set(),seq:0};sessionsUI.set(p.id,s)}
+ if(!s){s={p,id:p.id,name:p.name,stack:[],claimed:new Set(),seq:0};sessionsUI.set(p.id,s)}
  return s
 }
 // Native show() may finish much later than close(). Keep only the ticket in its
@@ -101,7 +101,14 @@ function renderSmart(s){
  const go=(key,data)=>push(s,key,data),again=()=>renderSmart(s)
  const back=()=>{s.stack.pop();if(!s.stack.length)root(s,'main');else again()}
  const ret=b('back',back)
- function run(cmd){if(!command(p,cmd)){p.sendMessage(C.savingError);again()}}
+ function run(cmd){
+  if(command(p,cmd))return
+  if(cmd.startsWith('ldpass ')){
+   if(a.k==='passHub')s.stack.pop()
+   return push(s,'passHub',{message:'临东通未连接，请稍后刷新。'})
+  }
+  p.sendMessage(C.savingError);again()
+ }
  const api={s,p,a,form,b,go,again,back,ret,text,line,row,once,run}
  try{
   const builder=pagesUI.get(a.k)
@@ -111,7 +118,7 @@ function renderSmart(s){
   slot.timer=system.runTimeout(()=>{if(opened.get(name)===slot){releaseSmart(name,'timeout');s.stack=[]}},6000)
  }catch(e){releaseSmart(name);console.warn('[Smart] render '+a.k+' '+e.name);p.sendMessage(C.savingError)}
 }
-const shortcuts={news:'ldcore news',profile:'ldcore profile',art:'mapart',noticePrefs:'ldcore noticePrefs',tpPrefs:'tps gui setting',placeSearch:'ldplace placeSearch',traffic:'ldplace traffic',lookup:'ldplace lookup',navTo:'ldplace navTo'}
+const shortcuts={passHub:'ldpass wallet',news:'ldcore news',profile:'ldcore profile',art:'mapart',noticePrefs:'ldcore noticePrefs',tpPrefs:'tps gui setting',placeSearch:'ldplace placeSearch',traffic:'ldplace traffic',lookup:'ldplace lookup',navTo:'ldplace navTo'}
 for(const [k,groups] of Object.entries({
  main:[['yct','passHub'],['tp','art'],['profile'],['coreSettings']],
  yct:[['news'],['placeSearch'],['traffic'],['navTo'],['lookup']],
@@ -158,25 +165,44 @@ registerPage('profile',({p,a,form,text,row,b,ret,again})=>{
   }
  }))
 })
-// The approved prototype uses a session-only test wallet. No external payments.
-for(const key of ['passHub','cardList','issue','pay','ledger','cardDetail','confirmWallet'])registerPage(key,({s,a,b,row,text,ret,go,again,back})=>{
- const w=s.wallet,link=k=>b(k,()=>go(k),k)
- if(key==='passHub'){text(C.demoPass);row(link('cardList'),link('issue'));row(link('pay'),link('ledger'));row(ret);return}
- if(key==='issue'){text(C.ticket);text(C.demoPass);row(ret,b(w.card?'owned':'take',()=>go('confirmWallet',{title:C.issue,issue:true}),null,w.card));return}
- if(key==='confirmWallet'){
-  text(a.issue?C.takeInfo:C.fee+'\n'+C.demoPass)
-  row(b('cancel',back),b(a.issue?'take':'confirm',()=>{
-   if(a.issue)w.card=true
-   else if(w.card&&w.points>=2){w.points-=2;w.ledger.unshift(C.receipt)}
-   s.stack.splice(-2);go(a.issue?'cardDetail':'ledger',{msg:a.issue?C.taken:C.paid})
-  }));return
+registerPage('passHub',({a,form,text,line,row,ret,b,run,once})=>{
+ const {cards=[],current=0,history:h,token}=a
+ const request=(op,i)=>run('ldpass '+op+'_'+token+(i===undefined?'':'_'+i))
+ if(a.message)text(a.message)
+ if(a.unbound||a.check){
+  row(ret,b(a.check?'检查绑定':'绑定账号',()=>request(a.check?'check':'bind')))
+  return
  }
- if(a.msg)text(a.msg)
- if(key==='ledger'){text(w.ledger.join('\n')||C.emptyLedger);if(w.card)text(T('balance',w));row(ret);return}
- if(!w.card){text(C.need);row(ret,link('issue'));return}
- if(key==='cardList'){row(b('ticket',()=>go('cardDetail'),'passHub'));row(ret);return}
- if(key==='pay'){text(C.fee);text(T('balance',w));if(w.points<2)text(C.poor);row(ret,b('previewPay',()=>go('confirmWallet',{title:C.previewPay}),null,w.points<2));return}
- text(C.ticket);text(C.ticketInfo);text(T('balance',w));text(C.tip);row(ret,link('ledger'))
+ const c=cards[current]
+ if(c){
+  const units={times:'次',points:'点',amount:'额度'}
+  const status={Issued:'已签发',Added:'已添加',Active:'可用',Frozen:'已冻结',Expired:'已过期',UsedUp:'已用完',Archived:'已归档'}
+  const unit=units[c.benefitType]
+  if(cards.length>1){
+   const selected=new ObservableNumber(current,{clientWritable:true})
+   form.dropdown('我的卡包',selected,cards.map((card,value)=>({label:(value+1)+' · '+card.title,value})))
+   selected.subscribe(()=>{const i=selected.getData();if(i!==current&&cards[i])once(()=>request('card',i))()})
+  }else form.header(c.title)
+  form.header('余额　'+c.balanceValue+' '+unit)
+  text([status[c.status],Number(c.frozenValue)?'冻结 '+c.frozenValue+' '+unit:'',c.expiresAt?'到期 '+c.expiresAt.slice(0,10)+' UTC':''].filter(Boolean).join('　'))
+  line()
+  form.header('交易记录'+(h?.page?' · 第 '+(h.page+1)+' 页':''))
+  if(!h||h.error)text('暂时无法读取交易记录，请刷新重试。')
+  else if(!h.entries.length)text('暂无交易记录。')
+  else{
+   const reasons={issue:'领卡',grant:'发放',use:'消费',top_up:'充值',adjustment:'调整',refund:'退款',sync:'同步'}
+   const amounts=new ObservableBoolean(false,{clientWritable:true})
+   form.toggle('显示每笔交易后的余额',amounts)
+   for(const e of h.entries){
+    const when=new Date(Date.parse(e.at)+28800000).toISOString().slice(0,16).replace('T',' ')
+    form.label(when+'　'+reasons[e.reason]+'　'+(Number(e.change)>0?'+':'')+e.change+' '+unit)
+    form.label('交易后余额　'+e.after+' '+unit,{visible:amounts})
+   }
+   text('以上为北京时间')
+  }
+  if(h?.page||h?.more)row(...[h.page?b('prev',()=>request('page',h.page-1)):null,h.more?b('next',()=>request('page',h.page+1)):null].filter(Boolean))
+ }else if(a.cards)text('卡包里还没有交通卡。')
+ row(ret,b('刷新',()=>run('ldpass wallet')),...(a.claim?[b('领卡',()=>request('claim'))]:[]))
 })
 function listUI({form,row,b,ret,once,a},items,label,keyOf,caption,choose,empty,sort=false){
  const input=new ObservableString(a.query||'',{clientWritable:true})
@@ -401,7 +427,11 @@ function openSmart(p,kind,data){
  }
  if(kind==='walls'){s.turn=0;if(top?.k==='walls')s.stack.pop();else if(top?.k!=='main')s.stack=[];return push(s,'walls',{...data,title:'地图画检索'})}
  if(kind==='main')return root(s,'main')
- if(kind==='wallet')return root(s,'cardDetail')
+ if(kind==='wallet'||kind==='passHub'){
+  if(top?.k==='passHub')s.stack.pop()
+  if(kind==='wallet'&&command(p,'ldpass wallet'))return
+  return push(s,'passHub',kind==='wallet'?{message:'临东通未连接，请稍后刷新。'}:data)
+ }
  if(kind==='yct')return root(s,'yct')
  if(kind==='art'){data.title=C.artTitle;if(s.stack.at(-1)?.k!=='main')s.stack=[];return push(s,'art',data)}
  if(kind==='profile'){
