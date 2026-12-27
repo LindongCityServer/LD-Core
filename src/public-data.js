@@ -72,6 +72,26 @@ function anchor(g){
 }
 
 
+// Keep the published line-wide hours separate from directional departures.
+function clockValue(v){
+ const m=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(v).trim())
+ return m?m[1].padStart(2,'0')+':'+m[2]:''
+}
+function serviceWindow(list){
+ if(!Array.isArray(list))return ''
+ const times=list.map(clockValue).filter(Boolean).sort()
+ return times.length?times[0]+'-'+times[times.length-1]:''
+}
+function transitLine(l){
+ const stations=l.stationStops.map(s=>str(s?.stationName)||str(s?.name)).filter(Boolean)
+ const first=clockValue(l.firstLastBus?.first),last=clockValue(l.firstLastBus?.last)
+ const fare=str(l.fare).trim()
+ const down=serviceWindow(l.departureTimesByDirection?.down)||serviceWindow(l.departureTimes)
+ const up=serviceWindow(l.departureTimesByDirection?.up)
+ const times=up?[down||'—',up]:down?[down]:[]
+ return {name:l.name,stations,firstLastBus:{first,last},fare,times}
+}
+
 function normalize(key,r){
  if(!r||r.error||['error','unavailable'].includes(r.meta?.sourceStatus))throw Error('source')
  const data=r.data
@@ -86,7 +106,7 @@ function normalize(key,r){
    return {id:v.id,title:v.title,body:v.markdown,token,date:display?.[1]||when.slice(0,10),time:Date.parse(when),expires:v.expiresAt?Date.parse(v.expiresAt):0}
   }).filter(Boolean).sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id))
  }
- if(key==='lines')return data.lines.filter(l=>str(l.name)&&Array.isArray(l.stationStops)).map(l=>({name:l.name,stations:l.stationStops.map(s=>str(s.stationName)||str(s.name)).filter(Boolean)}))
+ if(key==='lines')return data.lines.filter(l=>str(l.name)&&Array.isArray(l.stationStops)).map(transitLine)
  return data.markers.filter(m=>str(m.id)&&str(m.label)&&m.categoryId!=='player'&&!m.playerLocation&&m.transitOperationStatus!=='closed').map(m=>{
   const point=anchor(m.geometry)
   return {id:m.id,dest:m.label,aliases:Object.values(m.localizedLabels||{}).filter(str),category:str(m.categoryId),description:str(m.description),address:str(m.address),world:str(m.spatial?.worldId),point,approx:m.geometry?.type!=='Point'}
@@ -139,13 +159,14 @@ if(typeof mc!=='undefined'){
   const run=()=>Promise.all(Object.keys(paths).map(async k=>{const ok=await engine.sync(k);logger.info('[YCT] '+k+' '+(ok?'updated':'cache'))})).catch(()=>logger.warn('[YCT] refresh failed'))
   run()
   const timers=require('node:timers')
-  let next=Date.now()+45000,checking=false
+  const refreshMs=60*60*1000
+  let next=Date.now()+refreshMs,checking=false
   const check=timers.setInterval(async()=>{
    if(checking)return
    checking=true
    try{
     if(Date.now()>=next){
-     next=Date.now()+300000
+     next=Date.now()+refreshMs
      logger.info('[YCT] scheduled refresh')
      await run()
     }
